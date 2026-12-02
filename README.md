@@ -19,6 +19,7 @@ Sans accès Supabase, l'application démarre en **mode démonstration** avec des
 2. Ouvrez **SQL Editor**, collez le contenu de `supabase/migrations/001_schema.sql` et exécutez-le.
    Faites de même avec `supabase/migrations/002_droits.sql` (droits d'accès aux tables, indispensable sur les projets récents),
    puis `supabase/migrations/003_organisation.sql` (postes, commissions, règles de cotisation).
+   puis `supabase/migrations/004_caisse.sql` (caisse, bons de décaissement, reçus).
 3. Facultatif : exécutez `supabase/seed.sql` après avoir remplacé les numéros par ceux des comptes officiels.
 4. Dans **Authentication > Sign In / Providers**, désactivez « Allow new users to sign up ». Seul le bureau crée les comptes.
 5. Copiez `.env.example` en `.env.local` et collez l'URL du projet, la clé `anon` et la clé `service_role` (Project Settings > API).
@@ -76,6 +77,17 @@ L'organisation se règle dans l'application (**Espace bureau > Paramètres**), s
 Un **dirigeant ou adjoint** de commission, même sans poste, peut ajouter et modifier les membres simples de sa commission et voir leur situation de cotisation. Tout membre peut consulter, déclarer ses cotisations, voir sa propre situation et répondre aux réunions.
 
 Les droits sont vérifiés dans la base de données et dans la fonction serveur, pas seulement dans l'application.
+
+## Caisse, bons et reçus
+
+**Espace bureau > Caisse** (droit « Voir les finances ») affiche le solde : cotisations confirmées + autres entrées + reliquats rendus − décaissements.
+
+- **Décaisser** (trésorerie) crée un bon numéroté `BD-AAAA-0001` : bénéficiaire (membre ou personne extérieure), commission, projet ou événement, motif, personne qui a autorisé.
+- Le bénéficiaire **confirme la réception depuis son compte** (une alerte s'affiche sur son accueil), puis ajoute les **photos des factures** dans Plus > Mes bons de décaissement.
+- La trésorerie **clôture** le bon en indiquant le reliquat rendu. Un bon ne se supprime pas : il s'**annule**, avec un motif, et reste visible.
+- Chaque cotisation confirmée reçoit un **reçu** numéroté `RC-AAAA-0001`, que le membre ouvre depuis la page Cotiser.
+- Bons et reçus s'impriment ou s'enregistrent en PDF (logo, montant en lettres, validations datées, cadre pour le cachet). Leur **code QR** ouvre une page de vérification : un document modifié ou inventé est repéré.
+- Les photos (reçus et factures) sont réduites avant l'envoi pour économiser l'espace de stockage.
 
 ## Mettre en ligne
 

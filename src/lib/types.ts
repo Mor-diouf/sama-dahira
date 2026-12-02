@@ -131,6 +131,8 @@ export interface Projet {
   objectif: number;
   montant_collecte: number;
   montant_depense: number;
+  /** Part des dépenses saisie à la main (le reste vient des bons de décaissement) */
+  depense_saisie?: number;
   date_debut: string | null;
   date_fin: string | null;
   a_la_une: boolean;
@@ -170,6 +172,8 @@ export interface Cotisation {
   type_id: string | null;
   recu_path: string | null;
   statut: StatutCotisation;
+  numero_recu?: string | null;
+  code_verif?: string | null;
   confirme_par_nom: string | null;
   confirme_le: string | null;
   note: string | null;
@@ -256,4 +260,86 @@ export function peutGerer(moi: Moi, cible: MembreGestion) {
   if (cible.poste_id) return moi.droits.parametres;
   if (moi.droits.membres) return true;
   return estResponsableCommission(moi) && cible.commission_id === moi.commission_id && !cible.responsabilite;
+}
+
+/* ----- Caisse ----- */
+export type StatutBon = 'a_confirmer' | 'a_justifier' | 'justifie' | 'annule';
+
+export interface PieceJustificative {
+  id: string;
+  decaissement_id: string;
+  chemin: string;
+  nom: string | null;
+  ajoute_par_nom: string | null;
+  ajoute_le: string;
+}
+
+export interface Decaissement {
+  id: string;
+  numero: string;
+  code_verif: string;
+  date_decaissement: string;
+  montant: number;
+  moyen: string | null;
+  motif: string;
+  commission_id: string | null;
+  projet_id: string | null;
+  beneficiaire_id: string | null;
+  beneficiaire_nom: string;
+  autorise_par_nom: string | null;
+  cree_par_nom: string;
+  cree_le: string;
+  recu_confirme_le: string | null;
+  reliquat: number;
+  justifie_le: string | null;
+  justifie_par_nom: string | null;
+  annule_le: string | null;
+  annule_motif: string | null;
+  pieces: PieceJustificative[];
+}
+
+export const statutBon = (d: Pick<Decaissement, 'annule_le' | 'justifie_le' | 'beneficiaire_id' | 'recu_confirme_le'>): StatutBon =>
+  d.annule_le ? 'annule' : d.justifie_le ? 'justifie' : d.beneficiaire_id && !d.recu_confirme_le ? 'a_confirmer' : 'a_justifier';
+
+export const LIBELLE_STATUT_BON: Record<StatutBon, string> = {
+  a_confirmer: 'Réception à confirmer',
+  a_justifier: 'Factures attendues',
+  justifie: 'Justifié',
+  annule: 'Annulé',
+};
+
+export interface SoldeCaisse {
+  total_cotisations: number;
+  total_autres: number;
+  total_decaisse: number;
+  total_reliquats: number;
+  solde: number;
+  bons_a_justifier: number;
+  montant_a_justifier: number;
+}
+
+export interface LigneJournal {
+  jour: string;
+  nature: 'cotisations' | 'entree' | 'decaissement' | 'reliquat';
+  montant: number;
+  libelle: string;
+  reference_id: string | null;
+  quand: string | null;
+}
+
+/** Résultat de la vérification d'un document imprimé (code QR) */
+export interface DocumentVerifie {
+  type: 'bon' | 'recu';
+  numero: string;
+  date: string;
+  montant: number;
+  personne: string;
+  objet: string;
+  statut: string;
+}
+
+/** Données d'un reçu de cotisation */
+export interface Recu extends Cotisation {
+  membre_nom: string;
+  objet: string;
 }

@@ -16,7 +16,7 @@ export default function GestionProjets() {
   function editer(p?: Projet) {
     setEdition(p ? {
       id: p.id, nom: p.nom, description: p.description ?? '', responsable: p.responsable ?? '', statut: p.statut, objectif: p.objectif,
-      montant_depense: p.montant_depense, date_debut: p.date_debut, date_fin: p.date_fin, a_la_une: p.a_la_une,
+      montant_depense: p.depense_saisie ?? p.montant_depense, date_debut: p.date_debut, date_fin: p.date_fin, a_la_une: p.a_la_une,
     } : { ...VIDE });
   }
 
@@ -68,12 +68,12 @@ export default function GestionProjets() {
                 </select>
               </label>
               <label className="champ"><span>Objectif (F)</span><input className="input" inputMode="numeric" value={edition.objectif || ''} onChange={(e) => maj('objectif', Number(e.target.value.replace(/\D/g, '')))} /></label>
-              <label className="champ"><span>Montant dépensé (F)</span><input className="input" inputMode="numeric" value={edition.montant_depense || ''} onChange={(e) => maj('montant_depense', Number(e.target.value.replace(/\D/g, '')))} /></label>
+              <label className="champ"><span>Autres dépenses (F)</span><input className="input" inputMode="numeric" value={edition.montant_depense || ''} onChange={(e) => maj('montant_depense', Number(e.target.value.replace(/\D/g, '')))} /></label>
               <label className="champ"><span>Début</span><input className="input" type="date" value={edition.date_debut ?? ''} onChange={(e) => maj('date_debut', e.target.value)} /></label>
               <label className="champ"><span>Fin</span><input className="input" type="date" value={edition.date_fin ?? ''} onChange={(e) => maj('date_fin', e.target.value)} /></label>
             </div>
             <label className="case"><input type="checkbox" checked={edition.a_la_une} onChange={(e) => maj('a_la_une', e.target.checked)} /> Mettre à la une sur l'accueil</label>
-            <p className="tres-petit muted" style={{ marginBottom: 14 }}>Le montant collecté est calculé automatiquement à partir des cotisations confirmées.</p>
+            <p className="tres-petit muted" style={{ marginBottom: 14 }}>Le montant collecté est calculé à partir des cotisations confirmées. Les bons de décaissement liés à ce projet s'ajoutent automatiquement aux dépenses.</p>
             <button className="btn btn-bloc" disabled={enCours}><Save size={17} /> Enregistrer</button>
             {edition.id && <button type="button" className="btn btn-danger btn-bloc mt8" onClick={() => supprimer(edition.id!)}><Trash2 size={16} /> Supprimer le projet</button>}
           </form>

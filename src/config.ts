@@ -7,6 +7,8 @@ export const DAHIRA = {
   nomCourt: 'Tazawoudou',
   sousTitre: 'Dahira des disciples de Serigne Touba',
   ville: 'Touba Guédiawaye',
+  /** Lieu de réunion, affiché sur les bons et les reçus */
+  siege: 'Keur Serigne Bi',
   /** Message affiché sous le formulaire de connexion */
   aide: "Vous n'avez pas de code ? Demandez-le à un membre du bureau.",
 };

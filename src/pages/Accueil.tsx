@@ -2,10 +2,12 @@ import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import photoMosquee from '../assets/grande-mosquee.jpg';
 import { Logo } from '../components/Mosquee';
-import { Archive, CalendarX2, FileText, Megaphone, Users } from 'lucide-react';
+import { Archive, CalendarX2, FileText, Megaphone, Users, Wallet } from 'lucide-react';
 import { api } from '../lib/api';
 import { useMoi } from '../lib/auth';
 import { useDonnees } from '../lib/hooks';
+import { fcfa } from '../lib/format';
+import { statutBon } from '../lib/types';
 import { DAHIRA } from '../config';
 import { CarteAnnonce, CarteEvenement, CarteProjet } from '../components/cartes';
 import { Squelettes, Vide } from '../components/ui';
@@ -20,8 +22,11 @@ function salutation() {
 export default function Accueil() {
   const moi = useMoi();
   const { donnees, chargement } = useDonnees(async () => {
-    const [evenements, annonces, projets] = await Promise.all([api.evenements(), api.annonces(2), api.projets()]);
+    const [evenements, annonces, projets, bons] = await Promise.all([
+      api.evenements(), api.annonces(2), api.projets(), api.decaissements(true).catch(() => []),
+    ]);
     return {
+      aConfirmer: bons.filter((b) => statutBon(b) === 'a_confirmer'),
       prochains: evenements.filter((e) => new Date(e.debut).getTime() > Date.now() - 3 * 3600 * 1000).slice(0, 3),
       annonces,
       une: projets.find((p) => p.a_la_une) ?? projets.find((p) => p.statut === 'en_cours'),
@@ -49,6 +54,17 @@ export default function Accueil() {
         <Link to="/archives" className="raccourci"><span className="raccourci-icone"><Archive size={20} /></span>Archives</Link>
         <Link to="/documents" className="raccourci"><span className="raccourci-icone"><FileText size={20} /></span>Documents</Link>
       </nav>
+
+      {!!donnees?.aConfirmer.length && (
+        <Link to="/bons" className="encadre" style={{ marginTop: 16, textDecoration: 'none', color: 'inherit' }}>
+          <Wallet size={18} />
+          <span>
+            Le trésorier vous a remis <b>{fcfa(donnees.aConfirmer.reduce((s, b) => s + b.montant, 0))}</b>
+            {donnees.aConfirmer.length > 1 ? ` (${donnees.aConfirmer.length} bons)` : ` pour « ${donnees.aConfirmer[0].motif} »`}.
+            Touchez ici pour confirmer la réception.
+          </span>
+        </Link>
+      )}
 
       <section className="section">
         <div className="section-titre"><h3>Prochaines dates</h3><Link to="/calendrier">Calendrier</Link></div>

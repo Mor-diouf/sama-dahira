@@ -15,6 +15,8 @@ import Cotiser from './pages/Cotiser';
 import Documents from './pages/Documents';
 import Plus from './pages/Plus';
 import Bureau from './pages/Bureau';
+import MesBons from './pages/MesBons';
+import Document, { Verifier } from './pages/Document';
 
 export default function App() {
   const { membre, pret } = useAuth();
@@ -31,6 +33,8 @@ export default function App() {
   return (
     <ReferentielProvider key={membre.id}>
       <Routes>
+        <Route path="document/:type/:id" element={<Document />} />
+        <Route path="verifier" element={<Verifier />} />
         <Route element={<Layout />}>
           <Route index element={<Accueil />} />
           <Route path="membres" element={<Membres />} />
@@ -41,6 +45,7 @@ export default function App() {
           <Route path="cotiser" element={<Cotiser />} />
           <Route path="documents" element={<Documents />} />
           <Route path="plus" element={<Plus />} />
+          <Route path="bons" element={<MesBons />} />
           {accesBureau(membre) && <Route path="bureau" element={<Bureau />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

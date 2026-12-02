@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, CircleCheck, Copy, HandCoins, Info, Paperclip, ReceiptText, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useMoi } from '../lib/auth';
@@ -161,7 +162,9 @@ export default function Cotiser() {
                     <p className="petit muted mt8">
                       {ref.types.find((t) => t.id === c.type_id)?.nom ?? c.projet_nom ?? 'Cotisation générale'} · {dateCourte(c.date_paiement)}{c.moyen ? ` · ${c.moyen}` : ''}
                     </p>
-                    {c.statut === 'confirme' && c.confirme_par_nom && <p className="tres-petit muted">Confirmé par {c.confirme_par_nom}</p>}
+                    {c.statut === 'confirme' && c.confirme_par_nom && (
+                      <p className="tres-petit muted">Confirmé par {c.confirme_par_nom} · <Link className="lien" to={`/document/recu/${c.id}`}>Voir le reçu</Link></p>
+                    )}
                     {c.note && <p className="tres-petit muted">Note du trésorier : {c.note}</p>}
                     {c.statut === 'en_attente' && (
                       <button className="lien mt8" style={{ color: 'var(--terre-500)' }} onClick={() => annuler(c.id)}>

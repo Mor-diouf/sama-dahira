@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Archive, ChevronRight, Download, FileText, LogOut, Megaphone, ShieldCheck, Users } from 'lucide-react';
+import { Archive, ChevronRight, Download, FileText, LogOut, Megaphone, ShieldCheck, Users, Wallet } from 'lucide-react';
 import { useAuth, useMoi } from '../lib/auth';
 import { api } from '../lib/api';
 import { useAction } from '../lib/hooks';
@@ -59,6 +59,7 @@ export default function Plus() {
           <Link to="/annonces"><span className="raccourci-icone"><Megaphone size={18} /></span>Annonces<ChevronRight size={18} className="chevron" /></Link>
           <Link to="/archives"><span className="raccourci-icone"><Archive size={18} /></span>Archives<ChevronRight size={18} className="chevron" /></Link>
           <Link to="/documents"><span className="raccourci-icone"><FileText size={18} /></span>Documents<ChevronRight size={18} className="chevron" /></Link>
+          <Link to="/bons"><span className="raccourci-icone"><Wallet size={18} /></span>Mes bons de décaissement<ChevronRight size={18} className="chevron" /></Link>
         </div>
       </section>
 

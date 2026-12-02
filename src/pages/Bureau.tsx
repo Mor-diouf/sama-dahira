@@ -10,8 +10,9 @@ import GestionProjets from './bureau/GestionProjets';
 import GestionContenus from './bureau/GestionContenus';
 import GestionMembres from './bureau/GestionMembres';
 import Parametres from './bureau/Parametres';
+import Caisse from './bureau/Caisse';
 
-type Onglet = 'cotisations' | 'annonces' | 'evenements' | 'projets' | 'contenus' | 'membres' | 'parametres';
+type Onglet = 'cotisations' | 'caisse' | 'annonces' | 'evenements' | 'projets' | 'contenus' | 'membres' | 'parametres';
 
 export default function Bureau() {
   const moi = useMoi();
@@ -19,7 +20,7 @@ export default function Bureau() {
   const d = moi.droits;
   const gereMembres = d.membres || estResponsableCommission(moi);
   const onglets: { id: Onglet; libelle: string }[] = [
-    ...(d.finances ? [{ id: 'cotisations' as const, libelle: 'Cotisations' }] : []),
+    ...(d.finances ? [{ id: 'cotisations' as const, libelle: 'Cotisations' }, { id: 'caisse' as const, libelle: 'Caisse' }] : []),
     ...(gereMembres ? [{ id: 'membres' as const, libelle: 'Membres' }] : []),
     ...(d.publication ? [
       { id: 'annonces' as const, libelle: 'Annonces' },
@@ -43,6 +44,7 @@ export default function Bureau() {
       )}
       <div className="mt16">
         {onglet === 'cotisations' && <Tresorerie />}
+        {onglet === 'caisse' && <Caisse />}
         {onglet === 'annonces' && <GestionAnnonces />}
         {onglet === 'evenements' && <GestionEvenements />}
         {onglet === 'projets' && <GestionProjets />}

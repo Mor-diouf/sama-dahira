@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, Download, HandCoins, MessageCircle, Paperclip, ReceiptText, RotateCcw, Search, Settings2, X } from 'lucide-react';
 import { api, PAR_PAGE, type PageCotisations } from '../../lib/api';
 import { useMoi } from '../../lib/auth';
@@ -124,7 +125,12 @@ function ListeCotisations({ statuts }: { statuts: StatutCotisation[] }) {
                   <BadgeStatut statut={c.statut} />
                   {c.recu_path && <button className="lien" onClick={() => voirRecu(c.recu_path!)}><Paperclip size={13} style={{ verticalAlign: -2 }} /> Voir le reçu</button>}
                 </div>
-                {c.confirme_par_nom && c.statut !== 'en_attente' && <p className="tres-petit muted mt8">Par {c.confirme_par_nom}{c.confirme_le ? `, ${dateCourte(c.confirme_le)}` : ''}</p>}
+                {c.confirme_par_nom && c.statut !== 'en_attente' && (
+                  <p className="tres-petit muted mt8">
+                    Par {c.confirme_par_nom}{c.confirme_le ? `, ${dateCourte(c.confirme_le)}` : ''}
+                    {c.statut === 'confirme' && <> · <Link className="lien" to={`/document/recu/${c.id}`}>Reçu {c.numero_recu ?? ''}</Link></>}
+                  </p>
+                )}
                 {moi.droits.tresorerie && (
                   <div className="ligne mt12" style={{ gap: 8 }}>
                     {c.statut === 'en_attente' ? (

@@ -3,7 +3,7 @@
  * Les dates sont calculées à partir d'aujourd'hui pour que la démo reste toujours à jour.
  */
 import type {
-  Annonce, Archive, Categorie, Commission, Cotisation, DocumentDahira, Evenement, HistoriquePoste, InfoCotisation, Membre, Poste, Projet, TypeCotisation,
+  Annonce, Archive, Categorie, Commission, Cotisation, Decaissement, DocumentDahira, Evenement, HistoriquePoste, InfoCotisation, Membre, Poste, Projet, TypeCotisation,
 } from './types';
 
 function dans(jours: number, h = 20, m = 0) {
@@ -175,3 +175,21 @@ cotisations.push(
   coti({ membre_id: 'm-4', montant: 1000, date_paiement: jourISO(-1), reference: 'WV-99812', type_id: 't-mois', statut: 'en_attente', confirme_par_nom: null, confirme_le: null, created_at: dans(-1) }),
   coti({ membre_id: 'm-9', montant: 400, date_paiement: jourISO(0), moyen: 'Orange Money', type_id: 't-vendredi', statut: 'en_attente', confirme_par_nom: null, confirme_le: null, created_at: dans(0, 9) }),
 );
+
+/* ----- Caisse ----- */
+export const entreesCaisse: { id: string; date_entree: string; montant: number; motif: string; cree_par_nom: string; cree_le: string; annule_le: string | null }[] = [
+  { id: 'en1', date_entree: jourISO(-90), montant: 350000, motif: 'Solde de départ de la caisse', cree_par_nom: 'Modou Fall', cree_le: dans(-90), annule_le: null },
+];
+
+const bon = (b: Partial<Decaissement> & Pick<Decaissement, 'id' | 'numero' | 'montant' | 'motif' | 'beneficiaire_nom'>): Decaissement => ({
+  code_verif: 'demo', date_decaissement: jourISO(-5), moyen: 'Espèces', commission_id: null, projet_id: null, beneficiaire_id: null,
+  autorise_par_nom: 'Aminata Sarr', cree_par_nom: 'Modou Fall', cree_le: dans(-5), recu_confirme_le: null, reliquat: 0,
+  justifie_le: null, justifie_par_nom: null, annule_le: null, annule_motif: null, pieces: [], ...b,
+});
+const an = new Date().getFullYear();
+export const decaissements: Decaissement[] = [
+  bon({ id: 'bd1', numero: `BD-${an}-0001`, montant: 120000, motif: 'Location des chaises et de la bâche', beneficiaire_nom: 'Cheikh Mbacké', beneficiaire_id: 'm-cheikh', commission_id: co('Organisation'), date_decaissement: jourISO(-40), cree_le: dans(-40), recu_confirme_le: dans(-40), reliquat: 5000, justifie_le: dans(-35), justifie_par_nom: 'Modou Fall',
+    pieces: [{ id: 'pj1', decaissement_id: 'bd1', chemin: 'https://drive.google.com', nom: 'facture-location.jpg', ajoute_par_nom: 'Cheikh Mbacké', ajoute_le: dans(-36) }] }),
+  bon({ id: 'bd2', numero: `BD-${an}-0002`, montant: 75000, motif: 'Café et berndé du Grand Magal', beneficiaire_nom: 'Fatou Diop', beneficiaire_id: 'm-fatou', commission_id: co('Café gui'), projet_id: 'p1', date_decaissement: jourISO(-3), cree_le: dans(-3) }),
+  bon({ id: 'bd3', numero: `BD-${an}-0003`, montant: 300000, motif: 'Contribution du Dahira au Fulk', beneficiaire_nom: 'Comité d\u2019organisation du Fulk', projet_id: 'p3', moyen: 'Wave', autorise_par_nom: 'Cheikh Mbacké', date_decaissement: jourISO(-2), cree_le: dans(-2) }),
+];

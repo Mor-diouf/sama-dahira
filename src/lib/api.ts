@@ -1,12 +1,14 @@
 import { supabase, MODE_DEMO } from './supabase';
 import * as demo from './demo';
 import type {
-  Annonce, Archive, Categorie, Commission, Cotisation, DocumentDahira, Evenement, FicheMembreSaisie, HistoriquePoste, InfoCotisation,
-  Membre, MembreGestion, Moi, Poste, Projet, Situation, StatutCotisation, TypeCotisation, TypeDocument, TypeEvenement,
+  Annonce, Archive, Categorie, Commission, Cotisation, Decaissement, DocumentDahira, DocumentVerifie, Evenement, FicheMembreSaisie,
+  HistoriquePoste, InfoCotisation, LigneJournal, Membre, MembreGestion, Moi, PieceJustificative, Poste, Projet, Recu, Situation,
+  SoldeCaisse, StatutCotisation, TypeCotisation, TypeDocument, TypeEvenement,
 } from './types';
 import { droitsDuPoste } from './types';
 import { normaliserTelephone } from './format';
 import { montantPour, nbEcheances } from './cotisations';
+import { compresserImage } from './images';
 
 export interface NouvelleCotisation {
   montant: number;
@@ -40,6 +42,18 @@ export interface Referentiel {
 }
 export type SaisieMembre = FicheMembreSaisie & { telephone_visible?: boolean };
 export interface PageCotisations { lignes: Cotisation[]; encore: boolean }
+export interface NouveauDecaissement {
+  montant: number;
+  date: string;
+  motif: string;
+  beneficiaire_id: string | null;
+  /** Personne extérieure, si le bénéficiaire n'est pas un membre */
+  beneficiaire_nom: string;
+  commission_id: string | null;
+  projet_id: string | null;
+  moyen: string | null;
+  autorise_par: string | null;
+}
 
 /** Types d'événements pour lesquels on demande « Je viens / Je ne viens pas » */
 export const AVEC_REPONSE: TypeEvenement[] = ['reunion', 'sortie'];
@@ -70,6 +84,12 @@ export function messageErreur(e: unknown): string {
   }
   return msg;
 }
+
+const extension = (f: File) => (f.type === 'image/jpeg' ? 'jpg' : (f.name.split('.').pop() || 'jpg').toLowerCase());
+const versDecaissement = (d: Decaissement): Decaissement => ({
+  ...d, montant: Number(d.montant), reliquat: Number(d.reliquat),
+  pieces: [...(d.pieces ?? [])].sort((a, b) => a.ajoute_le.localeCompare(b.ajoute_le)),
+});
 
 /** Remplace le texte vide par null avant l'envoi */
 const ouNull = (s: string | null | undefined) => (s && s.trim() ? s.trim() : null);
@@ -197,9 +217,9 @@ const apiSupabase = {
     let recu_path: string | null = null;
     if (d.fichier) {
       const { data: u } = await sb().auth.getUser();
-      const ext = (d.fichier.name.split('.').pop() || 'jpg').toLowerCase();
-      recu_path = `${u.user!.id}/${Date.now()}.${ext}`;
-      ok(await sb().storage.from('recus').upload(recu_path, d.fichier, { contentType: d.fichier.type, upsert: false }));
+      const fichier = await compresserImage(d.fichier);
+      recu_path = `${u.user!.id}/${Date.now()}.${extension(fichier)}`;
+      ok(await sb().storage.from('recus').upload(recu_path, fichier, { contentType: fichier.type, upsert: false }));
     }
     ok(await sb().from('cotisations').insert({
       membre_id: m.id, montant: d.montant, date_paiement: d.date_paiement, type_id: d.type_id, projet_id: d.projet_id,
@@ -311,6 +331,62 @@ const apiSupabase = {
     if (id) ok(await sb().from('infos_cotisation').update(v).eq('id', id));
     else ok(await sb().from('infos_cotisation').insert(v));
   },
+
+  /* ----- Caisse et documents ----- */
+  async soldeCaisse(): Promise<SoldeCaisse> {
+    const [r] = ok(await sb().rpc('solde_caisse')) as SoldeCaisse[];
+    return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Number(v)])) as unknown as SoldeCaisse;
+  },
+  async journalCaisse(depuis = 0): Promise<{ lignes: LigneJournal[]; encore: boolean }> {
+    const rows = ok(await sb().rpc('journal_caisse', { p_limite: PAR_PAGE + 1, p_depuis: depuis })) as LigneJournal[];
+    return { lignes: rows.slice(0, PAR_PAGE).map((l) => ({ ...l, montant: Number(l.montant) })), encore: rows.length > PAR_PAGE };
+  },
+  /** Bons visibles : tous pour les finances, les siens pour un bénéficiaire, ceux de sa commission pour un dirigeant */
+  async decaissements(seulementMiens = false): Promise<Decaissement[]> {
+    let q = sb().from('decaissements').select('*, pieces:pieces_decaissement(*)').order('date_decaissement', { ascending: false }).order('cree_le', { ascending: false });
+    if (seulementMiens) q = q.eq('beneficiaire_id', membreCourant().id);
+    return (ok(await q) as Decaissement[]).map(versDecaissement);
+  },
+  async decaissement(id: string): Promise<Decaissement> {
+    return versDecaissement(ok(await sb().from('decaissements').select('*, pieces:pieces_decaissement(*)').eq('id', id).single()) as Decaissement);
+  },
+  async creerDecaissement(d: NouveauDecaissement): Promise<string> {
+    return ok(await sb().rpc('creer_decaissement', {
+      p_montant: d.montant, p_date: d.date, p_motif: d.motif, p_beneficiaire: d.beneficiaire_id, p_beneficiaire_nom: d.beneficiaire_nom,
+      p_commission: d.commission_id, p_projet: d.projet_id, p_moyen: d.moyen, p_autorise_par: d.autorise_par,
+    })) as string;
+  },
+  async confirmerReception(id: string) { ok(await sb().rpc('confirmer_reception', { p_id: id })); },
+  async ajouterPiece(id: string, f: File) {
+    const fichier = await compresserImage(f);
+    const chemin = `${id}/${Date.now()}.${extension(fichier)}`;
+    ok(await sb().storage.from('justificatifs').upload(chemin, fichier, { contentType: fichier.type, upsert: false }));
+    ok(await sb().rpc('ajouter_piece', { p_id: id, p_chemin: chemin, p_nom: f.name }));
+  },
+  async lienPiece(chemin: string): Promise<string> {
+    const r = ok(await sb().storage.from('justificatifs').createSignedUrl(chemin, 3600)) as { signedUrl: string };
+    return r.signedUrl;
+  },
+  async cloturerDecaissement(id: string, reliquat: number) { ok(await sb().rpc('cloturer_decaissement', { p_id: id, p_reliquat: reliquat })); },
+  async rouvrirDecaissement(id: string) { ok(await sb().rpc('rouvrir_decaissement', { p_id: id })); },
+  async annulerDecaissement(id: string, motif: string) { ok(await sb().rpc('annuler_decaissement', { p_id: id, p_motif: motif })); },
+  async ajouterEntree(e: { montant: number; date: string; motif: string }) {
+    ok(await sb().rpc('ajouter_entree', { p_montant: e.montant, p_date: e.date, p_motif: e.motif }));
+  },
+  async annulerEntree(id: string) { ok(await sb().rpc('annuler_entree', { p_id: id })); },
+  /** Reçu d'une cotisation confirmée (le membre lui-même ou la trésorerie) */
+  async recu(id: string): Promise<Recu> {
+    const c = ok(await sb().from('cotisations')
+      .select('*, membre:membres!cotisations_membre_fk(prenom,nom), projet:projets(nom), type:types_cotisation(nom)').eq('id', id).single()) as
+      Cotisation & { membre: { prenom: string; nom: string } | null; projet: { nom: string } | null; type: { nom: string } | null };
+    const { type, ...reste } = c;
+    const v = versCotisation(reste);
+    return { ...v, membre_nom: v.membre_nom ?? '', objet: type?.nom ?? c.projet?.nom ?? 'Cotisation générale' };
+  },
+  async verifierDocument(numero: string, code: string): Promise<DocumentVerifie | null> {
+    const r = ok(await sb().rpc('verifier_document', { p_numero: numero, p_code: code })) as DocumentVerifie | null;
+    return r ? { ...r, montant: Number(r.montant) } : null;
+  },
 };
 
 /* ===================================================================== */
@@ -385,6 +461,10 @@ function avecGardeFou(action: () => void, annuler: () => void) {
   action();
   try { garderAdminDemo(); } catch (e) { annuler(); throw e; }
 }
+function exigerFinancesDemo() {
+  if (!droitsDemo(membreCourant()).finances) throw new Error('Action réservée aux responsables des finances');
+}
+const statutBonDemo = (d: Decaissement) => (d.annule_le ? 'annule' : d.justifie_le ? 'justifie' : d.beneficiaire_id && !d.recu_confirme_le ? 'a_confirmer' : 'a_justifier');
 function exigerDemo(droit: 'parametres' | 'tresorerie') {
   if (!droitsDemo(membreCourant())[droit]) throw new Error("Vous n'avez pas le droit de faire cette action.");
 }
@@ -431,7 +511,12 @@ const apiDemo: typeof apiSupabase = {
   async projets() {
     await pause();
     return demo.projets
-      .map((p) => ({ ...p, montant_collecte: demo.cotisations.filter((c) => c.projet_id === p.id && c.statut === 'confirme').reduce((s, c) => s + c.montant, 0) }))
+      .map((p) => ({
+        ...p,
+        depense_saisie: p.montant_depense,
+        montant_depense: p.montant_depense + demo.decaissements.filter((d) => d.projet_id === p.id && !d.annule_le).reduce((s, d) => s + d.montant - d.reliquat, 0),
+        montant_collecte: demo.cotisations.filter((c) => c.projet_id === p.id && c.statut === 'confirme').reduce((s, c) => s + c.montant, 0),
+      }))
       .sort((a, b) => Number(b.a_la_une) - Number(a.a_la_une));
   },
   async evenements() {
@@ -627,6 +712,136 @@ const apiDemo: typeof apiSupabase = {
     exigerDemo('tresorerie');
     if (i.id) Object.assign(demo.infosCotisation.find((x) => x.id === i.id)!, i);
     else demo.infosCotisation.push({ ...i, id: nouvelId() });
+  },
+
+  async soldeCaisse() {
+    await pause();
+    exigerFinancesDemo();
+    const somme = (l: { montant: number }[]) => l.reduce((a, x) => a + x.montant, 0);
+    const bons = demo.decaissements.filter((d) => !d.annule_le);
+    const cot = somme(demo.cotisations.filter((c) => c.statut === 'confirme'));
+    const autres = somme(demo.entreesCaisse.filter((e) => !e.annule_le));
+    const sorties = somme(bons);
+    const reliquats = bons.reduce((a, d) => a + d.reliquat, 0);
+    const ouverts = bons.filter((d) => !d.justifie_le);
+    return { total_cotisations: cot, total_autres: autres, total_decaisse: sorties, total_reliquats: reliquats, solde: cot + autres - sorties + reliquats, bons_a_justifier: ouverts.length, montant_a_justifier: somme(ouverts) };
+  },
+  async journalCaisse(depuis = 0) {
+    await pause();
+    exigerFinancesDemo();
+    const parJour = new Map<string, { montant: number; n: number }>();
+    demo.cotisations.filter((c) => c.statut === 'confirme').forEach((c) => {
+      const j = parJour.get(c.date_paiement) ?? { montant: 0, n: 0 };
+      parJour.set(c.date_paiement, { montant: j.montant + c.montant, n: j.n + 1 });
+    });
+    const lignes: LigneJournal[] = [
+      ...[...parJour].map(([jour, v]): LigneJournal => ({ jour, nature: 'cotisations', montant: v.montant, libelle: `Cotisations et dons (${v.n} paiement${v.n > 1 ? 's' : ''})`, reference_id: null, quand: null })),
+      ...demo.entreesCaisse.filter((e) => !e.annule_le).map((e): LigneJournal => ({ jour: e.date_entree, nature: 'entree', montant: e.montant, libelle: e.motif, reference_id: e.id, quand: e.cree_le })),
+      ...demo.decaissements.filter((d) => !d.annule_le).map((d): LigneJournal => ({ jour: d.date_decaissement, nature: 'decaissement', montant: d.montant, libelle: `${d.numero} · ${d.motif} · ${d.beneficiaire_nom}`, reference_id: d.id, quand: d.cree_le })),
+      ...demo.decaissements.filter((d) => !d.annule_le && d.reliquat > 0).map((d): LigneJournal => ({ jour: d.justifie_le!.slice(0, 10), nature: 'reliquat', montant: d.reliquat, libelle: `Reliquat rendu · ${d.numero}`, reference_id: d.id, quand: d.justifie_le })),
+    ].sort((a, b) => b.jour.localeCompare(a.jour) || (b.quand ?? '').localeCompare(a.quand ?? ''));
+    return { lignes: lignes.slice(depuis, depuis + PAR_PAGE), encore: lignes.length > depuis + PAR_PAGE };
+  },
+  async decaissements(seulementMiens = false) {
+    await pause();
+    const m = membreCourant();
+    const d = droitsDemo(m);
+    const maCommission = m.responsabilite ? m.commission_id : null;
+    return demo.decaissements
+      .filter((x) => (seulementMiens ? x.beneficiaire_id === m.id : d.finances || x.beneficiaire_id === m.id || (maCommission && x.commission_id === maCommission)))
+      .sort((a, b) => b.date_decaissement.localeCompare(a.date_decaissement) || b.cree_le.localeCompare(a.cree_le))
+      .map((x) => ({ ...x, pieces: [...x.pieces] }));
+  },
+  async decaissement(id) {
+    await pause();
+    const x = demo.decaissements.find((b) => b.id === id);
+    if (!x) throw new Error('Bon introuvable');
+    return { ...x, pieces: [...x.pieces] };
+  },
+  async creerDecaissement(d) {
+    await pause();
+    exigerDemo('tresorerie');
+    if (!(d.montant > 0)) throw new Error('Montant invalide');
+    if (!d.motif.trim()) throw new Error('Indiquez le motif du décaissement');
+    const m = membreCourant();
+    const nom = d.beneficiaire_id ? nomMembre(d.beneficiaire_id) : d.beneficiaire_nom.trim();
+    if (!nom) throw new Error("Indiquez qui reçoit l'argent");
+    const annee = d.date.slice(0, 4);
+    const n = demo.decaissements.filter((x) => x.numero.startsWith(`BD-${annee}`)).length + 1;
+    const id = nouvelId();
+    demo.decaissements.push({
+      id, numero: `BD-${annee}-${String(n).padStart(4, '0')}`, code_verif: nouvelId(), date_decaissement: d.date, montant: d.montant, moyen: d.moyen,
+      motif: d.motif.trim(), commission_id: d.commission_id, projet_id: d.projet_id, beneficiaire_id: d.beneficiaire_id, beneficiaire_nom: nom,
+      autorise_par_nom: d.autorise_par, cree_par_nom: `${m.prenom} ${m.nom}`, cree_le: new Date().toISOString(), recu_confirme_le: null,
+      reliquat: 0, justifie_le: null, justifie_par_nom: null, annule_le: null, annule_motif: null, pieces: [],
+    });
+    return id;
+  },
+  async confirmerReception(id) {
+    await pause();
+    const x = demo.decaissements.find((b) => b.id === id);
+    if (!x || x.beneficiaire_id !== membreCourant().id || x.recu_confirme_le || x.annule_le) throw new Error('Ce bon ne vous est pas destiné, ou il est déjà confirmé.');
+    x.recu_confirme_le = new Date().toISOString();
+  },
+  async ajouterPiece(id, f) {
+    await pause();
+    const x = demo.decaissements.find((b) => b.id === id);
+    const m = membreCourant();
+    if (!x || x.justifie_le || x.annule_le || !(droitsDemo(m).tresorerie || x.beneficiaire_id === m.id)) throw new Error('Vous ne pouvez pas ajouter de facture à ce bon.');
+    const fichier = await compresserImage(f);
+    const piece: PieceJustificative = { id: nouvelId(), decaissement_id: id, chemin: URL.createObjectURL(fichier), nom: f.name, ajoute_par_nom: `${m.prenom} ${m.nom}`, ajoute_le: new Date().toISOString() };
+    x.pieces.push(piece);
+  },
+  async lienPiece(chemin) { return chemin; },
+  async cloturerDecaissement(id, reliquat) {
+    await pause();
+    exigerDemo('tresorerie');
+    const x = demo.decaissements.find((b) => b.id === id);
+    if (!x || x.annule_le || x.justifie_le) throw new Error('Bon introuvable, annulé ou déjà clôturé.');
+    if (reliquat < 0 || reliquat > x.montant) throw new Error('Le reliquat ne peut pas dépasser le montant remis.');
+    const m = membreCourant();
+    Object.assign(x, { reliquat, justifie_le: new Date().toISOString(), justifie_par_nom: `${m.prenom} ${m.nom}` });
+  },
+  async rouvrirDecaissement(id) {
+    await pause();
+    exigerDemo('tresorerie');
+    const x = demo.decaissements.find((b) => b.id === id);
+    if (x && !x.annule_le) Object.assign(x, { reliquat: 0, justifie_le: null, justifie_par_nom: null });
+  },
+  async annulerDecaissement(id, motif) {
+    await pause();
+    exigerDemo('tresorerie');
+    if (!motif.trim()) throw new Error("Indiquez le motif de l'annulation");
+    const x = demo.decaissements.find((b) => b.id === id);
+    if (!x || x.annule_le) throw new Error('Bon introuvable ou déjà annulé.');
+    Object.assign(x, { annule_le: new Date().toISOString(), annule_motif: motif.trim() });
+  },
+  async ajouterEntree(e) {
+    await pause();
+    exigerDemo('tresorerie');
+    if (!(e.montant > 0)) throw new Error('Montant invalide');
+    const m = membreCourant();
+    demo.entreesCaisse.push({ id: nouvelId(), date_entree: e.date, montant: e.montant, motif: e.motif.trim(), cree_par_nom: `${m.prenom} ${m.nom}`, cree_le: new Date().toISOString(), annule_le: null });
+  },
+  async annulerEntree(id) {
+    await pause();
+    exigerDemo('tresorerie');
+    const e = demo.entreesCaisse.find((x) => x.id === id);
+    if (e) e.annule_le = new Date().toISOString();
+  },
+  async recu(id) {
+    await pause();
+    const c = demo.cotisations.find((x) => x.id === id);
+    if (!c) throw new Error('Reçu introuvable');
+    const objet = demo.typesCotisation.find((t) => t.id === c.type_id)?.nom ?? nomProjet(c.projet_id) ?? 'Cotisation générale';
+    const numero = c.numero_recu ?? (c.statut === 'confirme' ? `RC-${(c.confirme_le ?? c.created_at).slice(0, 4)}-${String(demo.cotisations.indexOf(c) + 1).padStart(4, '0')}` : null);
+    return { ...c, numero_recu: numero, code_verif: c.code_verif ?? 'demo', membre_nom: nomMembre(c.membre_id), projet_nom: nomProjet(c.projet_id), objet };
+  },
+  async verifierDocument(numero) {
+    await pause();
+    const b = demo.decaissements.find((x) => x.numero === numero);
+    if (b) return { type: 'bon', numero, date: b.date_decaissement, montant: b.montant, personne: b.beneficiaire_nom, objet: b.motif, statut: statutBonDemo(b) };
+    return null;
   },
 };
 
