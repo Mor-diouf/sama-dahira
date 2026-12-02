@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { Check, Copy, HandCoins, Info, Paperclip, ReceiptText, Trash2 } from 'lucide-react';
+import { Check, CircleCheck, Copy, HandCoins, Info, Paperclip, ReceiptText, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useMoi } from '../lib/auth';
+import { useReferentiel } from '../lib/referentiel';
+import { montantPour, parMembre, retardEnEcheances } from '../lib/cotisations';
 import { useAction, useDonnees, useToast } from '../lib/hooks';
 import { aujourdhuiISO, dateCourte, fcfa, telephoneLisible } from '../lib/format';
 import { BadgeStatut, EnTete, Erreur, Feuille, Squelettes, Vide } from '../components/ui';
@@ -10,9 +13,12 @@ const TAILLE_MAX = 5 * 1024 * 1024;
 
 export default function Cotiser() {
   const toast = useToast();
+  const moi = useMoi();
+  const ref = useReferentiel();
+  const typesActifs = ref.types.filter((t) => t.actif);
   const { donnees, chargement, erreur, recharger } = useDonnees(async () => {
-    const [numeros, projets, miennes] = await Promise.all([api.infosCotisation(), api.projets(), api.mesCotisations()]);
-    return { numeros, projets: projets.filter((p) => p.statut !== 'termine'), miennes };
+    const [numeros, projets, miennes, situation] = await Promise.all([api.infosCotisation(), api.projets(), api.mesCotisations(), api.situation(moi.id)]);
+    return { numeros, projets: projets.filter((p) => p.statut !== 'termine'), miennes, situation: parMembre(situation)[0] ?? null };
   });
   const [copie, setCopie] = useState<string | null>(null);
   const [ouvert, setOuvert] = useState(false);
@@ -20,7 +26,7 @@ export default function Cotiser() {
 
   const [montant, setMontant] = useState('');
   const [date, setDate] = useState(aujourdhuiISO());
-  const [projet, setProjet] = useState('');
+  const [objet, setObjet] = useState('');
   const [moyen, setMoyen] = useState('');
   const [reference, setReference] = useState('');
   const [fichier, setFichier] = useState<File | null>(null);
@@ -37,9 +43,22 @@ export default function Cotiser() {
   }
 
   function ouvrir() {
-    setMontant(''); setDate(aujourdhuiISO()); setProjet(donnees?.projets.find((p) => p.a_la_une)?.id ?? '');
+    // Par défaut : la première cotisation en retard, sinon le projet à la une
+    const retard = donnees?.situation?.lignes.find((l) => l.du > l.paye);
+    const une = donnees?.projets.find((p) => p.a_la_une);
+    const o = retard ? `t:${retard.type_id}` : typesActifs[0] ? `t:${typesActifs[0].id}` : une ? `p:${une.id}` : '';
+    setObjet(o); proposer(o);
+    setDate(aujourdhuiISO());
     setMoyen(donnees?.numeros[0]?.operateur ?? ''); setReference(''); setFichier(null);
     setOuvert(true);
+  }
+
+  function proposer(o: string) {
+    const t = o.startsWith('t:') ? ref.types.find((x) => x.id === o.slice(2)) : null;
+    if (!t) return setMontant('');
+    const l = donnees?.situation?.lignes.find((x) => x.type_id === t.id);
+    const reste = l ? Math.max(0, l.du - l.paye - l.en_attente) : 0;
+    setMontant(String(reste || montantPour(t, moi)));
   }
 
   async function declarer(e: FormEvent) {
@@ -48,7 +67,10 @@ export default function Cotiser() {
     if (!m || m <= 0) return toast('Indiquez un montant valide.', true);
     if (fichier && fichier.size > TAILLE_MAX) return toast('La capture dépasse 5 Mo.', true);
     const ok = await executer(
-      () => api.declarerCotisation({ montant: m, date_paiement: date, projet_id: projet || null, moyen: moyen || null, reference: reference.trim() || null, fichier }),
+      () => api.declarerCotisation({
+        montant: m, date_paiement: date, type_id: objet.startsWith('t:') ? objet.slice(2) : null, projet_id: objet.startsWith('p:') ? objet.slice(2) : null,
+        moyen: moyen || null, reference: reference.trim() || null, fichier,
+      }),
       'Merci ! Votre cotisation est en attente de confirmation.',
     );
     if (ok) { setOuvert(false); recharger(); }
@@ -68,6 +90,33 @@ export default function Cotiser() {
         : erreur ? <Erreur message={erreur} onReessayer={recharger} />
         : (
           <>
+            {donnees!.situation && (
+              <section className="carte" style={{ marginBottom: 14 }}>
+                <div className="ligne-entre">
+                  <h3 className="gras">Ma situation</h3>
+                  {donnees!.situation.reste > 0
+                    ? <span className="montant-retard">Reste {fcfa(donnees!.situation.reste)}</span>
+                    : <span className="montant-ok"><CircleCheck size={16} style={{ verticalAlign: -3 }} /> À jour</span>}
+                </div>
+                {donnees!.situation.lignes.map((l) => {
+                  const t = ref.types.find((x) => x.id === l.type_id);
+                  if (!t || (l.du === 0 && l.paye === 0)) return null;
+                  const reste = Math.max(0, l.du - l.paye);
+                  return (
+                    <div key={l.type_id} className="titulaire">
+                      <div className="flex1">
+                        <div className="petit gras">{t.nom}</div>
+                        <div className="tres-petit muted">
+                          {fcfa(l.paye)} payé sur {fcfa(l.du)}{retardEnEcheances(l, t.frequence) ? ` · ${retardEnEcheances(l, t.frequence)} de retard` : ''}
+                          {l.en_attente > 0 ? ` · ${fcfa(l.en_attente)} en vérification` : ''}
+                        </div>
+                      </div>
+                      {reste > 0 ? <span className="montant-retard">− {fcfa(reste)}</span> : <span className="montant-ok">✓</span>}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
             <div className="pile">
               {donnees!.numeros.map((n) => (
                 <div key={n.id} className="carte numero-carte">
@@ -86,9 +135,10 @@ export default function Cotiser() {
               <h3 className="gras" style={{ marginBottom: 6 }}>Comment ça marche</h3>
               <ol className="etapes">
                 <li>Envoyez votre cotisation sur un des numéros officiels ci-dessus.</li>
-                <li>Appuyez sur « J'ai cotisé » et indiquez le montant et le projet.</li>
+                <li>Appuyez sur « J'ai cotisé » et indiquez le montant et ce que vous payez.</li>
                 <li>Le trésorier vérifie le relevé du compte et confirme.</li>
-                <li>Votre cotisation passe à « Confirmé » et compte dans le total du projet.</li>
+                <li>Votre cotisation passe à « Confirmé » et votre situation est mise à jour.</li>
+                <li>Vous payez en espèces ? Remettez l'argent au trésorier : il l'enregistre pour vous.</li>
               </ol>
               <button className="btn btn-or btn-bloc mt12" onClick={ouvrir}><HandCoins size={20} /> J'ai cotisé</button>
             </section>
@@ -109,7 +159,7 @@ export default function Cotiser() {
                       <BadgeStatut statut={c.statut} />
                     </div>
                     <p className="petit muted mt8">
-                      {c.projet_nom ?? 'Cotisation générale'} · {dateCourte(c.date_paiement)}{c.moyen ? ` · ${c.moyen}` : ''}
+                      {ref.types.find((t) => t.id === c.type_id)?.nom ?? c.projet_nom ?? 'Cotisation générale'} · {dateCourte(c.date_paiement)}{c.moyen ? ` · ${c.moyen}` : ''}
                     </p>
                     {c.statut === 'confirme' && c.confirme_par_nom && <p className="tres-petit muted">Confirmé par {c.confirme_par_nom}</p>}
                     {c.note && <p className="tres-petit muted">Note du trésorier : {c.note}</p>}
@@ -147,10 +197,11 @@ export default function Cotiser() {
             </label>
           </div>
           <label className="champ">
-            <span>Projet concerné</span>
-            <select className="select" value={projet} onChange={(e) => setProjet(e.target.value)}>
-              <option value="">Cotisation générale</option>
-              {donnees?.projets.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
+            <span>Pour</span>
+            <select className="select" value={objet} onChange={(e) => { setObjet(e.target.value); proposer(e.target.value); }}>
+              {typesActifs.map((t) => <option key={t.id} value={`t:${t.id}`}>{t.nom}</option>)}
+              {donnees?.projets.map((p) => <option key={p.id} value={`p:${p.id}`}>Projet : {p.nom}</option>)}
+              <option value="">Don / cotisation générale</option>
             </select>
           </label>
           <label className="champ">

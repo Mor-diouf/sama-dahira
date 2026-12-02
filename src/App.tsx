@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './lib/auth';
-import { estBureau } from './lib/types';
+import { accesBureau } from './lib/types';
+import { ReferentielProvider } from './lib/referentiel';
 import { Layout } from './components/Layout';
 import { Logo } from './components/Mosquee';
 import Connexion from './pages/Connexion';
@@ -28,20 +29,22 @@ export default function App() {
   if (!membre) return <Connexion />;
 
   return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route index element={<Accueil />} />
-        <Route path="membres" element={<Membres />} />
-        <Route path="annonces" element={<Annonces />} />
-        <Route path="projets" element={<Projets />} />
-        <Route path="calendrier" element={<Calendrier />} />
-        <Route path="archives" element={<Archives />} />
-        <Route path="cotiser" element={<Cotiser />} />
-        <Route path="documents" element={<Documents />} />
-        <Route path="plus" element={<Plus />} />
-        {estBureau(membre) && <Route path="bureau" element={<Bureau />} />}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+    <ReferentielProvider key={membre.id}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Accueil />} />
+          <Route path="membres" element={<Membres />} />
+          <Route path="annonces" element={<Annonces />} />
+          <Route path="projets" element={<Projets />} />
+          <Route path="calendrier" element={<Calendrier />} />
+          <Route path="archives" element={<Archives />} />
+          <Route path="cotiser" element={<Cotiser />} />
+          <Route path="documents" element={<Documents />} />
+          <Route path="plus" element={<Plus />} />
+          {accesBureau(membre) && <Route path="bureau" element={<Bureau />} />}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </ReferentielProvider>
   );
 }

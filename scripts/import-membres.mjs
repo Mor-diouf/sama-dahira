@@ -6,9 +6,14 @@
  *   npm run import-membres -- scripts/membres.csv          → importe / met à jour les membres
  *   npm run import-membres -- --nouveau-code 771234567     → génère un nouveau code pour un membre
  *
- * Le fichier CSV (séparateur ; ou ,) doit avoir ces colonnes :
- *   prenom;nom;telephone;quartier;commission;role;telephone_visible;date_adhesion
- * role : membre, bureau, tresorier ou controleur. telephone_visible : oui / non.
+ * Le fichier CSV (séparateur ; ou ,) doit avoir ces colonnes (seules prenom, nom et telephone sont obligatoires) :
+ *   prenom;nom;telephone;quartier;commission;responsabilite;poste;categorie;telephone_visible;date_adhesion
+ *   - commission : son nom (créée automatiquement si elle n'existe pas encore) ;
+ *   - responsabilite : dirigeant, adjoint ou vide ;
+ *   - poste : nom exact d'un poste créé dans Bureau > Paramètres (ex. « Secrétaire général »), ou vide ;
+ *   - categorie : nom d'une catégorie (Homme, Femme, Enfant…), ou vide ;
+ *   - telephone_visible : oui / non ; date_adhesion : AAAA-MM-JJ.
+ * Les anciennes colonnes « role » et « dirigeant » sont encore comprises.
  *
  * Les codes sont écrits dans membres-codes-AAAA-MM-JJ.csv, avec un lien WhatsApp prêt à envoyer.
  * Ce fichier est confidentiel : supprimez-le après distribution des codes.
@@ -40,7 +45,32 @@ const normaliser = (t) => {
 };
 const email = (tel) => `${tel}@${DOMAINE}`;
 const nouveauCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
-const ROLES = ['membre', 'bureau', 'tresorier', 'controleur'];
+const OUI = /^(oui|o|yes|1|true)$/i;
+const cle = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+// Anciens rôles → postes créés par 003_organisation.sql
+const ANCIENS_ROLES = { tresorier: "Administrateur de l'application", controleur: "Administrateur de l'application", bureau: 'Membre du bureau' };
+
+/** Postes, commissions et catégories existants, indexés par nom */
+async function chargerReferentiel() {
+  const lire = async (table) => {
+    const { data, error } = await sb.from(table).select('id,nom');
+    if (error) throw new Error(`${table} : ${error.message}. Avez-vous exécuté 003_organisation.sql ?`);
+    return new Map(data.map((x) => [cle(x.nom), x.id]));
+  };
+  return { postes: await lire('postes'), commissions: await lire('commissions'), categories: await lire('categories') };
+}
+
+async function idCommission(ref, nom) {
+  if (!nom?.trim()) return null;
+  const k = cle(nom);
+  if (!ref.commissions.has(k)) {
+    const { data, error } = await sb.from('commissions').insert({ nom: nom.trim(), ordre: 99 }).select('id').single();
+    if (error) throw error;
+    ref.commissions.set(k, data.id);
+    console.log(`  + commission créée : ${nom.trim()}`);
+  }
+  return ref.commissions.get(k);
+}
 
 function lireCsv(texte) {
   const lignes = texte.replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim());
@@ -85,6 +115,7 @@ async function ecrireCodes(lignes) {
 
 async function importer(fichier) {
   const membres = lireCsv(await readFile(fichier, 'utf8'));
+  const ref = await chargerReferentiel();
   const codes = [];
   let crees = 0, maj = 0, erreurs = 0;
 
@@ -93,11 +124,22 @@ async function importer(fichier) {
     const etiquette = `${m.prenom} ${m.nom} (${tel})`;
     try {
       if (!m.prenom || !m.nom || tel.length < 11) throw new Error('prénom, nom ou téléphone manquant');
-      const role = ROLES.includes((m.role || '').toLowerCase()) ? m.role.toLowerCase() : 'membre';
+      const nomPoste = m.poste || ANCIENS_ROLES[cle(m.role)] || '';
+      const poste_id = nomPoste ? ref.postes.get(cle(nomPoste)) : null;
+      if (nomPoste && !poste_id) throw new Error(`poste inconnu « ${nomPoste} » (créez-le d'abord dans Paramètres)`);
+      const categorie_id = m.categorie ? ref.categories.get(cle(m.categorie)) : null;
+      if (m.categorie && !categorie_id) throw new Error(`catégorie inconnue « ${m.categorie} »`);
+      const commission_id = await idCommission(ref, m.commission);
+      const resp = cle(m.responsabilite) || (OUI.test(m.dirigeant || '') ? 'dirigeant' : '');
+      if (resp && !['dirigeant', 'adjoint'].includes(resp)) throw new Error(`responsabilité inconnue « ${m.responsabilite} » (dirigeant ou adjoint)`);
+      // Une case vide ne modifie rien sur une fiche existante (on ne retire pas un poste par mégarde)
       const fiche = {
         prenom: m.prenom, nom: m.nom, telephone: tel,
-        quartier: m.quartier || null, commission: m.commission || null, role,
-        telephone_visible: /^(oui|o|yes|1|true)$/i.test(m.telephone_visible || ''),
+        telephone_visible: OUI.test(m.telephone_visible || ''),
+        ...(m.quartier ? { quartier: m.quartier } : {}),
+        ...(commission_id ? { commission_id, responsabilite: resp || null } : {}),
+        ...(poste_id ? { poste_id } : {}),
+        ...(categorie_id ? { categorie_id } : {}),
         ...(m.date_adhesion ? { date_adhesion: m.date_adhesion } : {}),
       };
 

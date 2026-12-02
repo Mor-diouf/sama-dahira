@@ -1,4 +1,4 @@
-prenom;nom;telephone;quartier;commission;role;telephone_visible;date_adhesion
-Modou;Fall;77 123 45 67;Grand Yoff;Finances;tresorier;oui;2016-01-20
-Aminata;Sarr;76 222 33 44;Médina;Communication;bureau;oui;2018-09-02
-Ibrahima;Ndiaye;77 111 22 33;Parcelles Assainies;Culturelle (Kourel);membre;non;2021-03-14
+prenom;nom;telephone;quartier;commission;responsabilite;poste;categorie;telephone_visible;date_adhesion
+Mor;Gueye;77 123 45 67;Guédiawaye;Administration;;Secrétaire général;Homme;oui;2018-09-02
+Fatou;Diop;76 222 33 44;Guédiawaye;Café gui;dirigeant;;Femme;oui;2019-04-05
+Ibrahima;Ndiaye;77 111 22 33;Guédiawaye;Culturelle;;;Homme;non;2021-03-14

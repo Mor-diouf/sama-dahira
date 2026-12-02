@@ -2,7 +2,9 @@
  * Données fictives du mode démonstration (utilisé tant que Supabase n'est pas configuré).
  * Les dates sont calculées à partir d'aujourd'hui pour que la démo reste toujours à jour.
  */
-import type { Annonce, Archive, Cotisation, DocumentDahira, Evenement, InfoCotisation, Membre, Projet } from './types';
+import type {
+  Annonce, Archive, Categorie, Commission, Cotisation, DocumentDahira, Evenement, HistoriquePoste, InfoCotisation, Membre, Poste, Projet, TypeCotisation,
+} from './types';
 
 function dans(jours: number, h = 20, m = 0) {
   const d = new Date();
@@ -21,60 +23,111 @@ const PRENOMS_H = ['Mamadou', 'Cheikh', 'Fallou', 'Modou', 'Serigne Saliou', 'Ab
 const PRENOMS_F = ['Fatou', 'Aminata', 'Mame Diarra', 'Sokhna', 'Khady', 'Awa', 'Ndeye', 'Mariama', 'Bineta', 'Coumba', 'Astou', 'Seynabou', 'Mame Fama', 'Adja', 'Rokhaya'];
 const NOMS = ['Diop', 'Ndiaye', 'Fall', 'Mbaye', 'Gueye', 'Sow', 'Faye', 'Sarr', 'Thiam', 'Cissé', 'Seck', 'Ba', 'Ndour', 'Lô', 'Mbacké', 'Kane', 'Diagne', 'Sène', 'Touré', 'Niang'];
 const QUARTIERS = ['Parcelles Assainies', 'Médina', 'Guédiawaye', 'Pikine', 'Grand Yoff', 'Thiaroye', 'Keur Massar', 'Rufisque', 'Ouakam'];
-const COMMISSIONS = ['Organisation', 'Finances', 'Culturelle (Kourel)', 'Communication', 'Sociale'];
+
+const poste = (id: string, nom: string, ordre: number, d: [boolean, boolean, boolean, boolean, boolean], description: string | null = null): Poste => ({
+  id, nom, description, ordre, droit_membres: d[0], droit_publication: d[1], droit_finances: d[2], droit_tresorerie: d[3], droit_parametres: d[4],
+});
+export const postes: Poste[] = [
+  poste('po-admin', "Administrateur de l'application", 0, [true, true, true, true, true], "Installe et règle l'application. Tous les droits."),
+  poste('po-diawrigne', 'Diawrigne (Président)', 1, [true, true, true, false, true], 'Dirige le Dahira.'),
+  poste('po-sg', 'Secrétaire général', 2, [true, true, true, false, true], 'Accepte les nouveaux membres, convoque les réunions, rédige les comptes rendus.'),
+  poste('po-tresorier', 'Trésorier', 3, [false, false, true, true, false], "Reçoit l'argent et confirme les cotisations."),
+  poste('po-commissaire', 'Commissaire aux comptes', 4, [false, false, true, false, false], 'Contrôle les comptes, sans pouvoir les modifier.'),
+  poste('po-bureau', 'Membre du bureau', 5, [true, true, false, false, false], 'Publie les annonces et gère les membres.'),
+];
+
+export const commissions: Commission[] = ['Café gui', 'Organisation', 'Sonorisation', 'Finance', 'Culturelle', 'Audio & visuel', 'Administration']
+  .map((nom, i) => ({ id: `co-${i}`, nom, description: null, ordre: i + 1 }));
+const co = (nom: string) => commissions.find((c) => c.nom === nom)!.id;
+
+export const categories: Categorie[] = [
+  { id: 'ca-h', nom: 'Homme', ordre: 1 },
+  { id: 'ca-f', nom: 'Femme', ordre: 2 },
+  { id: 'ca-e', nom: 'Enfant', ordre: 3 },
+];
+
+// Dernier vendredi, il y a 10 semaines
+const vendredi = (() => {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 2) % 7) - 70);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+})();
+const debutMois = (() => {
+  const d = new Date();
+  d.setMonth(d.getMonth() - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+})();
+
+export const typesCotisation: TypeCotisation[] = [
+  { id: 't-vendredi', nom: 'Cotisation du vendredi', description: 'Chaque vendredi', montant: 100, frequence: 'hebdomadaire', debut: vendredi, fin: null, montants_categorie: { 'ca-e': 50 }, actif: true, ordre: 1 },
+  { id: 't-mois', nom: 'Cotisation mensuelle', description: 'Chaque mois', montant: 1000, frequence: 'mensuelle', debut: debutMois, fin: null, montants_categorie: { 'ca-f': 500, 'ca-e': 0 }, actif: true, ordre: 2 },
+  { id: 't-adhesion', nom: "Frais d'adhésion", description: "Une seule fois, à l'inscription", montant: 200, frequence: 'adhesion', debut: jourISO(-30), fin: null, montants_categorie: {}, actif: true, ordre: 3 },
+];
 
 export const DEMO_PROFILS = {
   membre: 'm-ibrahima',
-  bureau: 'm-aminata',
+  dirigeant: 'm-fatou',
+  secretaire: 'm-aminata',
   tresorier: 'm-modou',
 } as const;
 
-export const membres: Membre[] = [
-  { id: 'm-ibrahima', prenom: 'Ibrahima', nom: 'Ndiaye', telephone: '221771112233', quartier: 'Parcelles Assainies', commission: 'Culturelle (Kourel)', role: 'membre', telephone_visible: true, date_adhesion: '2021-03-14' },
-  { id: 'm-aminata', prenom: 'Aminata', nom: 'Sarr', telephone: '221762223344', quartier: 'Médina', commission: 'Communication', role: 'bureau', telephone_visible: true, date_adhesion: '2018-09-02' },
-  { id: 'm-modou', prenom: 'Modou', nom: 'Fall', telephone: '221783334455', quartier: 'Grand Yoff', commission: 'Finances', role: 'tresorier', telephone_visible: true, date_adhesion: '2016-01-20' },
-  { id: 'm-cheikh', prenom: 'Cheikh', nom: 'Mbacké', telephone: '221704445566', quartier: 'Médina', commission: 'Organisation', role: 'bureau', telephone_visible: true, date_adhesion: '2015-05-11' },
-  { id: 'm-sokhna', prenom: 'Sokhna', nom: 'Gueye', telephone: '221775556677', quartier: 'Pikine', commission: 'Finances', role: 'controleur', telephone_visible: false, date_adhesion: '2017-11-30' },
+type MembreDemo = Membre & { actif: boolean };
+const fiche = (m: Partial<MembreDemo> & Pick<Membre, 'id' | 'prenom' | 'nom' | 'telephone'>): MembreDemo => ({
+  quartier: null, commission_id: null, poste_id: null, responsabilite: null, categorie_id: 'ca-h', telephone_visible: true, date_adhesion: jourISO(-800), actif: true, ...m,
+});
+
+export const membres: MembreDemo[] = [
+  fiche({ id: 'm-ibrahima', prenom: 'Ibrahima', nom: 'Ndiaye', telephone: '221771112233', quartier: 'Parcelles Assainies', commission_id: co('Culturelle'), date_adhesion: '2021-03-14' }),
+  fiche({ id: 'm-aminata', prenom: 'Aminata', nom: 'Sarr', telephone: '221762223344', quartier: 'Médina', commission_id: co('Administration'), poste_id: 'po-sg', categorie_id: 'ca-f', date_adhesion: '2018-09-02' }),
+  fiche({ id: 'm-modou', prenom: 'Modou', nom: 'Fall', telephone: '221783334455', quartier: 'Grand Yoff', commission_id: co('Finance'), poste_id: 'po-tresorier', date_adhesion: '2016-01-20' }),
+  fiche({ id: 'm-cheikh', prenom: 'Cheikh', nom: 'Mbacké', telephone: '221704445566', quartier: 'Médina', poste_id: 'po-diawrigne', date_adhesion: '2015-05-11' }),
+  fiche({ id: 'm-sokhna', prenom: 'Sokhna', nom: 'Gueye', telephone: '221775556677', quartier: 'Pikine', commission_id: co('Finance'), poste_id: 'po-commissaire', categorie_id: 'ca-f', telephone_visible: false, date_adhesion: '2017-11-30' }),
+  fiche({ id: 'm-fatou', prenom: 'Fatou', nom: 'Diop', telephone: '221776667788', quartier: 'Guédiawaye', commission_id: co('Café gui'), responsabilite: 'dirigeant', categorie_id: 'ca-f', date_adhesion: '2019-04-05' }),
 ];
 for (let i = 0; i < 43; i++) {
   const femme = alea() < 0.45;
-  const prenom = choisir(femme ? PRENOMS_F : PRENOMS_H);
   const tel = `2217${choisir(['0', '6', '7', '8'])}${String(Math.floor(alea() * 1e7)).padStart(7, '0')}`;
-  membres.push({
+  membres.push(fiche({
     id: `m-${i}`,
-    prenom,
+    prenom: choisir(femme ? PRENOMS_F : PRENOMS_H),
     nom: choisir(NOMS),
     telephone: tel,
     quartier: choisir(QUARTIERS),
-    commission: alea() < 0.7 ? choisir(COMMISSIONS) : null,
-    role: 'membre',
+    commission_id: alea() < 0.7 ? choisir(commissions).id : null,
+    categorie_id: alea() < 0.1 ? 'ca-e' : femme ? 'ca-f' : 'ca-h',
     telephone_visible: alea() < 0.6,
-    date_adhesion: `${2012 + Math.floor(alea() * 13)}-0${1 + Math.floor(alea() * 9)}-1${Math.floor(alea() * 9)}`,
-  });
+    date_adhesion: alea() < 0.15 ? jourISO(-Math.floor(alea() * 25)) : `${2012 + Math.floor(alea() * 13)}-0${1 + Math.floor(alea() * 9)}-1${Math.floor(alea() * 9)}`,
+  }));
 }
+membres.find((m) => m.id === 'm-3')!.responsabilite = membres.find((m) => m.id === 'm-3')!.commission_id ? 'adjoint' : null;
+
+export const historiquePostes: HistoriquePoste[] = [
+  { id: 'h1', membre_id: 'm-cheikh', membre_nom: 'Cheikh Mbacké', poste_nom: 'Diawrigne (Président)', debut: jourISO(-300), fin: null },
+  { id: 'h2', membre_id: 'm-aminata', membre_nom: 'Aminata Sarr', poste_nom: 'Secrétaire général', debut: jourISO(-300), fin: null },
+  { id: 'h3', membre_id: 'm-modou', membre_nom: 'Modou Fall', poste_nom: 'Trésorier', debut: jourISO(-300), fin: null },
+  { id: 'h4', membre_id: 'm-sokhna', membre_nom: 'Sokhna Gueye', poste_nom: 'Commissaire aux comptes', debut: jourISO(-300), fin: null },
+  { id: 'h5', membre_id: 'm-4', membre_nom: 'Ancien membre', poste_nom: 'Trésorier', debut: jourISO(-665), fin: jourISO(-300) },
+];
 
 export const annonces: Annonce[] = [
   { id: 'a1', titre: 'Préparatifs du Grand Magal', texte: "Chers disciples, la commission Organisation lance les préparatifs du Grand Magal de Touba. Les cotisations pour le transport et la restauration sont ouvertes dès aujourd'hui.\n\nQue Serigne Touba agrée nos efforts.", important: true, auteur_nom: 'Cheikh Mbacké', publie_le: dans(-1, 9, 30) },
-  { id: 'a2', titre: 'Kourel de jeudi : répétition générale', texte: 'Le kourel se réunit jeudi après la prière de Ichâ au local du Dahira. Les nouveaux membres de la commission culturelle sont les bienvenus.', important: false, auteur_nom: 'Aminata Sarr', publie_le: dans(-3, 18) },
+  { id: 'a2', titre: 'Kourel de vendredi', texte: 'Le kourel se réunit vendredi après la prière de Ichâ à Keur Serigne Bi. Les nouveaux membres de la commission culturelle sont les bienvenus.', important: false, auteur_nom: 'Aminata Sarr', publie_le: dans(-3, 18) },
   { id: 'a3', titre: 'Bilan de la journée de Set Setal', texte: "Merci aux 65 membres présents pour le nettoyage de la mosquée du quartier. Les photos sont disponibles dans l'onglet Archives.", important: false, auteur_nom: 'Aminata Sarr', publie_le: dans(-8, 11) },
-  { id: 'a4', titre: 'Nouveaux numéros de cotisation', texte: "Le bureau a ouvert deux comptes officiels au nom du Dahira (Wave et Orange Money). Merci de n'utiliser que ces numéros, visibles dans l'onglet Cotiser.", important: true, auteur_nom: 'Modou Fall', publie_le: dans(-15, 10) },
+  { id: 'a4', titre: 'Numéro officiel de cotisation', texte: "Les cotisations se font sur le numéro du trésorier, visible dans l'onglet Cotiser.", important: true, auteur_nom: 'Modou Fall', publie_le: dans(-15, 10) },
 ];
 
 export const projets: Omit<Projet, 'montant_collecte'>[] = [
-  { id: 'p1', nom: 'Participation au Grand Magal', description: 'Transport en bus, hébergement et restauration des membres pour le Magal de Touba, plus la contribution du Dahira.', responsable: 'Cheikh Mbacké', statut: 'en_cours', objectif: 3500000, montant_depense: 450000, date_debut: jourISO(-30), date_fin: jourISO(60), a_la_une: true },
-  { id: 'p2', nom: 'Bâches, chaises et sono', description: 'Équipement pour les cérémonies religieuses et les kourels : 200 chaises, 2 bâches et un système de sonorisation.', responsable: 'Modou Fall', statut: 'en_cours', objectif: 1800000, montant_depense: 0, date_debut: jourISO(-90), date_fin: jourISO(30), a_la_une: false },
-  { id: 'p3', nom: 'Rénovation du local du Dahira', description: 'Peinture, carrelage et installation de ventilateurs.', responsable: 'Babacar Diop', statut: 'termine', objectif: 900000, montant_depense: 870000, date_debut: jourISO(-300), date_fin: jourISO(-200), a_la_une: false },
-  { id: 'p4', nom: "Bourses d'études pour les jeunes", description: "Soutien scolaire et fournitures pour les enfants des membres en difficulté. Projet en cours d'étude par le bureau.", responsable: 'Sokhna Gueye', statut: 'idee', objectif: 1200000, montant_depense: 0, date_debut: null, date_fin: null, a_la_une: false },
+  { id: 'p1', nom: 'Participation au Grand Magal', description: 'Transport, hébergement et restauration des membres pour le Magal de Touba, plus la contribution du Dahira.', responsable: 'Cheikh Mbacké', statut: 'en_cours', objectif: 3500000, montant_depense: 450000, date_debut: jourISO(-30), date_fin: jourISO(60), a_la_une: true },
+  { id: 'p2', nom: 'Matériel de sonorisation', description: 'Achat de micros et d\'un amplificateur pour les kourels.', responsable: 'Modou Fall', statut: 'en_cours', objectif: 1800000, montant_depense: 0, date_debut: jourISO(-90), date_fin: jourISO(30), a_la_une: false },
+  { id: 'p3', nom: 'Fulk du Ramadan', description: 'Contribution du Dahira au Fulk.', responsable: 'Aminata Sarr', statut: 'termine', objectif: 900000, montant_depense: 870000, date_debut: jourISO(-300), date_fin: jourISO(-200), a_la_une: false },
 ];
 
 export const evenements: Omit<Evenement, 'nb_oui' | 'nb_non' | 'ma_reponse'>[] = [
-  { id: 'e1', titre: 'Réunion mensuelle du Dahira', type: 'reunion', debut: dans(4, 20, 30), lieu: 'Local du Dahira, Médina', description: "Ordre du jour : préparatifs du Magal, point financier, questions diverses." },
-  { id: 'e2', titre: 'Soirée de Khassaïdes', type: 'religieux', debut: dans(9, 21), lieu: 'Mosquée des Parcelles, U17', description: 'Récital de Khassaïdes par le kourel du Dahira, suivi d\'une causerie.' },
-  { id: 'e3', titre: 'Journée de collecte', type: 'collecte', debut: dans(14, 9), lieu: 'Marché HLM et Sandaga', description: 'Collecte pour le projet Grand Magal. Rendez-vous au local à 8h30.' },
-  { id: 'e4', titre: 'Ziar à Touba', type: 'sortie', debut: dans(23, 6), lieu: 'Départ : rond-point Liberté 6', description: 'Visite pieuse à Touba. Bus de 60 places, merci de confirmer votre présence.' },
-  { id: 'e5', titre: 'Réunion du bureau élargi', type: 'reunion', debut: dans(32, 20, 30), lieu: 'Local du Dahira, Médina', description: 'Bilan de la collecte et organisation du transport.' },
+  { id: 'e1', titre: 'Réunion du bureau', type: 'reunion', debut: dans(4, 20, 30), lieu: 'Keur Serigne Bi', description: 'Ordre du jour : préparatifs du Magal, bilan financier des deux derniers mois.' },
+  { id: 'e2', titre: 'Kourel et récital de xassaïdes', type: 'religieux', debut: dans(2, 21), lieu: 'Keur Serigne Bi', description: 'Récital de xassaïdes par le kourel du Dahira, suivi d\'une causerie.' },
+  { id: 'e3', titre: 'Journée de collecte', type: 'collecte', debut: dans(14, 9), lieu: 'Guédiawaye', description: 'Collecte pour le projet Grand Magal.' },
+  { id: 'e4', titre: 'Ziar à Touba', type: 'sortie', debut: dans(23, 6), lieu: 'Départ : Keur Serigne Bi', description: 'Visite pieuse à Touba. Merci de confirmer votre présence.' },
   { id: 'e6', titre: 'Set Setal de la mosquée', type: 'collecte', debut: dans(-8, 8), lieu: 'Mosquée du quartier', description: 'Journée de nettoyage.' },
-  { id: 'e7', titre: 'Réunion mensuelle du Dahira', type: 'reunion', debut: dans(-26, 20, 30), lieu: 'Local du Dahira, Médina', description: null },
 ];
 
 export const presences: { evenement_id: string; membre_id: string; reponse: boolean }[] = [];
@@ -84,43 +137,41 @@ for (const e of evenements.filter((x) => x.type === 'reunion' || x.type === 'sor
 
 export const archives: Archive[] = [
   { id: 'r1', titre: 'Set Setal de la mosquée', annee: new Date().getFullYear(), resume: '65 membres mobilisés pour le nettoyage et la peinture de la mosquée du quartier.', lien_photos: 'https://drive.google.com', lien_compte_rendu: null },
-  { id: 'r2', titre: 'Grand Magal de Touba', annee: new Date().getFullYear(), resume: '3 bus affrétés, 180 membres accompagnés. Contribution du Dahira remise au comité d\'organisation.', lien_photos: 'https://drive.google.com', lien_compte_rendu: 'https://drive.google.com' },
-  { id: 'r3', titre: 'Inauguration du local rénové', annee: new Date().getFullYear() - 1, resume: 'Fin des travaux de rénovation du local, en présence des anciens du Dahira.', lien_photos: 'https://drive.google.com', lien_compte_rendu: 'https://drive.google.com' },
-  { id: 'r4', titre: 'Grand Magal de Touba', annee: new Date().getFullYear() - 1, resume: '2 bus, 120 membres.', lien_photos: 'https://drive.google.com', lien_compte_rendu: null },
+  { id: 'r2', titre: 'Grand Magal de Touba', annee: new Date().getFullYear(), resume: 'Contribution du Dahira remise au comité d\'organisation.', lien_photos: 'https://drive.google.com', lien_compte_rendu: 'https://drive.google.com' },
 ];
 
 export const documents: DocumentDahira[] = [
   { id: 'd1', titre: 'Règlement intérieur du Dahira', type: 'reglement', lien: 'https://drive.google.com', date_doc: jourISO(-400) },
-  { id: 'd2', titre: 'Compte rendu : réunion mensuelle', type: 'compte_rendu', lien: 'https://drive.google.com', date_doc: jourISO(-26) },
-  { id: 'd3', titre: 'Compte rendu : assemblée générale', type: 'compte_rendu', lien: 'https://drive.google.com', date_doc: jourISO(-120) },
-  { id: 'd4', titre: 'Affiche : Soirée de Khassaïdes', type: 'affiche', lien: 'https://drive.google.com', date_doc: jourISO(-2) },
+  { id: 'd2', titre: 'Compte rendu : réunion du bureau', type: 'compte_rendu', lien: 'https://drive.google.com', date_doc: jourISO(-56) },
 ];
 
 export const infosCotisation: InfoCotisation[] = [
-  { id: 'i1', numero: '700000001', operateur: 'Wave', titulaire: 'Dahira (compte officiel)' },
-  { id: 'i2', numero: '770000002', operateur: 'Orange Money', titulaire: 'Dahira (compte officiel)' },
+  { id: 'i1', numero: '700000001', operateur: 'Wave', titulaire: 'Trésorier du Dahira' },
+  { id: 'i2', numero: '770000002', operateur: 'Orange Money', titulaire: 'Trésorier du Dahira' },
 ];
 
 export const cotisations: Cotisation[] = [];
 let n = 0;
-for (const m of membres.slice(3)) {
-  const k = Math.floor(alea() * 3);
-  for (let j = 0; j < k; j++) {
-    const p = choisir(['p1', 'p1', 'p2', 'p3']);
-    cotisations.push({
-      id: `c${n++}`, membre_id: m.id, montant: choisir([2000, 5000, 5000, 10000, 15000, 25000]),
-      date_paiement: jourISO(-Math.floor(alea() * 60)), moyen: choisir(['Wave', 'Orange Money']), reference: null,
-      projet_id: p, recu_path: null, statut: 'confirme', confirme_par_nom: 'Modou Fall', confirme_le: dans(-1), note: null, created_at: dans(-Math.floor(alea() * 60)),
-    });
-  }
+const coti = (c: Partial<Cotisation> & Pick<Cotisation, 'membre_id' | 'montant'>): Cotisation => ({
+  id: `c${n++}`, date_paiement: jourISO(-5), moyen: 'Wave', reference: null, projet_id: null, type_id: null, recu_path: null,
+  statut: 'confirme', confirme_par_nom: 'Modou Fall', confirme_le: dans(-4), note: null, created_at: dans(-5), ...c,
+});
+// Cotisations régulières : certains membres à jour, d'autres en retard
+for (const m of membres) {
+  const assiduite = alea();
+  const complet = assiduite > 0.45; // environ la moitié des membres est à jour
+  const semaines = complet ? 11 : Math.floor(10 * assiduite);
+  if (semaines) cotisations.push(coti({ membre_id: m.id, montant: semaines * (m.categorie_id === 'ca-e' ? 50 : 100), type_id: 't-vendredi', date_paiement: jourISO(-3), moyen: choisir(['Wave', 'Espèces']) }));
+  const mois = complet ? 3 : Math.floor(2 * assiduite);
+  const parMois = m.categorie_id === 'ca-f' ? 500 : m.categorie_id === 'ca-e' ? 0 : 1000;
+  if (mois && parMois) cotisations.push(coti({ membre_id: m.id, montant: mois * parMois, type_id: 't-mois', date_paiement: jourISO(-10), moyen: choisir(['Wave', 'Orange Money']) }));
+  if (alea() < 0.3) cotisations.push(coti({ membre_id: m.id, montant: choisir([2000, 5000, 10000]), projet_id: choisir(['p1', 'p1', 'p2']), date_paiement: jourISO(-Math.floor(alea() * 60)) }));
 }
-// Gros donateurs pour que la démo montre des montants réalistes
 for (const [p, montant] of [['p1', 1450000], ['p2', 820000], ['p3', 900000]] as const) {
-  cotisations.push({ id: `c${n++}`, membre_id: 'm-cheikh', montant, date_paiement: jourISO(-20), moyen: 'Wave', reference: null, projet_id: p, recu_path: null, statut: 'confirme', confirme_par_nom: 'Modou Fall', confirme_le: dans(-19), note: 'Collecte groupée', created_at: dans(-20) });
+  cotisations.push(coti({ membre_id: 'm-cheikh', montant, projet_id: p, date_paiement: jourISO(-20), note: 'Collecte groupée' }));
 }
 cotisations.push(
-  { id: `c${n++}`, membre_id: 'm-ibrahima', montant: 10000, date_paiement: jourISO(-2), moyen: 'Wave', reference: 'TX8F2K', projet_id: 'p1', recu_path: null, statut: 'en_attente', confirme_par_nom: null, confirme_le: null, note: null, created_at: dans(-2) },
-  { id: `c${n++}`, membre_id: 'm-ibrahima', montant: 5000, date_paiement: jourISO(-35), moyen: 'Orange Money', reference: null, projet_id: 'p2', recu_path: null, statut: 'confirme', confirme_par_nom: 'Modou Fall', confirme_le: dans(-33), note: null, created_at: dans(-35) },
-  { id: `c${n++}`, membre_id: 'm-4', montant: 15000, date_paiement: jourISO(-1), moyen: 'Wave', reference: 'WV-99812', projet_id: 'p1', recu_path: null, statut: 'en_attente', confirme_par_nom: null, confirme_le: null, note: null, created_at: dans(-1) },
-  { id: `c${n++}`, membre_id: 'm-9', montant: 5000, date_paiement: jourISO(0), moyen: 'Orange Money', reference: null, projet_id: 'p2', recu_path: null, statut: 'en_attente', confirme_par_nom: null, confirme_le: null, note: null, created_at: dans(0, 9) },
+  coti({ membre_id: 'm-ibrahima', montant: 10000, date_paiement: jourISO(-2), reference: 'TX8F2K', projet_id: 'p1', statut: 'en_attente', confirme_par_nom: null, confirme_le: null, created_at: dans(-2) }),
+  coti({ membre_id: 'm-4', montant: 1000, date_paiement: jourISO(-1), reference: 'WV-99812', type_id: 't-mois', statut: 'en_attente', confirme_par_nom: null, confirme_le: null, created_at: dans(-1) }),
+  coti({ membre_id: 'm-9', montant: 400, date_paiement: jourISO(0), moyen: 'Orange Money', type_id: 't-vendredi', statut: 'en_attente', confirme_par_nom: null, confirme_le: null, created_at: dans(0, 9) }),
 );

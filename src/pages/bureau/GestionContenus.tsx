@@ -6,11 +6,11 @@ import { aujourdhuiISO, telephoneLisible } from '../../lib/format';
 import { LIBELLE_TYPE_DOC, type InfoCotisation, type TypeDocument } from '../../lib/types';
 import { Erreur, Squelettes } from '../../components/ui';
 
-/** Documents, archives et (pour la trésorerie) numéros officiels de cotisation */
-export default function GestionContenus({ tresorerie }: { tresorerie: boolean }) {
+/** Documents et archives */
+export default function GestionContenus() {
   const { donnees, chargement, erreur, recharger } = useDonnees(async () => {
-    const [documents, archives, numeros] = await Promise.all([api.documents(), api.archives(), api.infosCotisation()]);
-    return { documents, archives, numeros };
+    const [documents, archives] = await Promise.all([api.documents(), api.archives()]);
+    return { documents, archives };
   });
   const { executer, enCours } = useAction();
 
@@ -79,12 +79,12 @@ export default function GestionContenus({ tresorerie }: { tresorerie: boolean })
         ))}
       </div>
 
-      {tresorerie && <NumerosOfficiels numeros={donnees!.numeros} onChange={recharger} />}
     </>
   );
 }
 
-function NumerosOfficiels({ numeros, onChange }: { numeros: InfoCotisation[]; onChange: () => void }) {
+/** Numéros officiels de cotisation (trésorerie) */
+export function NumerosOfficiels({ numeros, onChange }: { numeros: InfoCotisation[]; onChange: () => void }) {
   const { executer, enCours } = useAction();
   const [lignes, setLignes] = useState(numeros.map((n) => ({ ...n, numero: telephoneLisible(n.numero) })));
 

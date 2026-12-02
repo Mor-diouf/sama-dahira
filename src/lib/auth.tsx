@@ -1,70 +1,67 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { supabase, MODE_DEMO } from './supabase';
-import { definirMembreCourant } from './api';
-import { membres as membresDemo, DEMO_PROFILS } from './demo';
+import { api, definirMembreCourant } from './api';
+import { DEMO_PROFILS } from './demo';
 import { normaliserTelephone } from './format';
 import { DOMAINE_IDENTIFIANT } from '../config';
-import type { Membre } from './types';
+import type { Moi } from './types';
 
 export type ProfilDemo = keyof typeof DEMO_PROFILS;
 
 interface AuthCtx {
-  membre: Membre | null;
+  membre: Moi | null;
   pret: boolean;
   connecter: (telephone: string, code: string, profilDemo?: ProfilDemo) => Promise<void>;
   deconnecter: () => Promise<void>;
-  majMembre: (m: Partial<Membre>) => void;
+  majMembre: (m: Partial<Moi>) => void;
+  /** Relit la fiche et les droits (après un changement de poste, par exemple) */
+  rafraichir: () => Promise<void>;
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
 const CLE_DEMO = 'sama-dahira-demo-profil';
-const COLONNES = 'id,prenom,nom,telephone,quartier,commission,role,telephone_visible,date_adhesion';
-
-async function chargerMembre(userId: string): Promise<Membre | null> {
-  const { data, error } = await supabase!.from('membres').select(COLONNES).eq('user_id', userId).maybeSingle();
-  if (error) throw new Error(error.message);
-  return data as Membre | null;
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [membre, setMembre] = useState<Membre | null>(null);
+  const [membre, setMembre] = useState<Moi | null>(null);
   const [pret, setPret] = useState(false);
 
-  const appliquer = useCallback((m: Membre | null) => {
+  const appliquer = useCallback((m: Moi | null) => {
     definirMembreCourant(m);
     setMembre(m);
   }, []);
 
-  useEffect(() => {
+  const idCourant = useCallback(async (): Promise<string | null> => {
     if (MODE_DEMO) {
-      let id: string | null = null;
-      try { id = localStorage.getItem(CLE_DEMO); } catch { /* stockage indisponible */ }
-      appliquer(membresDemo.find((m) => m.id === id) ?? null);
-      setPret(true);
-      return;
+      try { return localStorage.getItem(CLE_DEMO); } catch { return null; }
     }
-    supabase!.auth.getSession()
-      .then(async ({ data }) => appliquer(data.session ? await chargerMembre(data.session.user.id) : null))
+    const { data } = await supabase!.auth.getSession();
+    return data.session?.user.id ?? null;
+  }, []);
+
+  useEffect(() => {
+    idCourant()
+      .then(async (id) => appliquer(id ? await api.chargerMoi(id) : null))
       .catch(() => appliquer(null))
       .finally(() => setPret(true));
+    if (MODE_DEMO) return;
     const { data: abo } = supabase!.auth.onAuthStateChange((evt) => {
       if (evt === 'SIGNED_OUT') appliquer(null);
     });
     return () => abo.subscription.unsubscribe();
-  }, [appliquer]);
+  }, [appliquer, idCourant]);
 
   const connecter = useCallback(async (telephone: string, code: string, profilDemo?: ProfilDemo) => {
     if (MODE_DEMO) {
       const id = DEMO_PROFILS[profilDemo ?? 'membre'];
       try { localStorage.setItem(CLE_DEMO, id); } catch { /* ignoré */ }
-      appliquer(membresDemo.find((m) => m.id === id)!);
+      appliquer(await api.chargerMoi(id));
       return;
     }
     const tel = normaliserTelephone(telephone);
     if (tel.length < 11) throw new Error('Numéro de téléphone invalide.');
     const { data, error } = await supabase!.auth.signInWithPassword({ email: `${tel}@${DOMAINE_IDENTIFIANT}`, password: code.trim() });
     if (error) throw new Error(error.message);
-    const m = await chargerMembre(data.user.id);
+    const m = await api.chargerMoi(data.user.id);
     if (!m) {
       await supabase!.auth.signOut();
       throw new Error("Ce compte n'est relié à aucun membre. Contactez le bureau.");
@@ -81,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     appliquer(null);
   }, [appliquer]);
 
-  const majMembre = useCallback((p: Partial<Membre>) => {
+  const majMembre = useCallback((p: Partial<Moi>) => {
     setMembre((m) => {
       const n = m ? { ...m, ...p } : m;
       definirMembreCourant(n);
@@ -89,7 +86,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  return <Ctx.Provider value={{ membre, pret, connecter, deconnecter, majMembre }}>{children}</Ctx.Provider>;
+  const rafraichir = useCallback(async () => {
+    const id = await idCourant();
+    if (id) {
+      const m = await api.chargerMoi(id);
+      if (m) appliquer(m);
+    }
+  }, [appliquer, idCourant]);
+
+  return <Ctx.Provider value={{ membre, pret, connecter, deconnecter, majMembre, rafraichir }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {
@@ -99,6 +104,6 @@ export function useAuth() {
 }
 
 /** À utiliser dans les pages protégées : le membre est forcément connecté */
-export function useMoi(): Membre {
+export function useMoi(): Moi {
   return useAuth().membre!;
 }

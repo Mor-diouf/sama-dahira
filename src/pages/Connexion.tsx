@@ -1,15 +1,18 @@
 import { useState, type CSSProperties, type FormEvent } from 'react';
 import photoMosquee from '../assets/grande-mosquee.jpg';
-import { KeyRound, LogIn, Phone } from 'lucide-react';
+import { Copy, KeyRound, LogIn, Phone, Sparkles } from 'lucide-react';
 import { useAuth, type ProfilDemo } from '../lib/auth';
-import { messageErreur } from '../lib/api';
+import { api, messageErreur } from '../lib/api';
+import { telephoneLisible } from '../lib/format';
 import { MODE_DEMO } from '../lib/supabase';
 import { DAHIRA } from '../config';
 import { Logo } from '../components/Mosquee';
+import { Feuille } from '../components/ui';
 
 const PROFILS: { id: ProfilDemo; libelle: string }[] = [
   { id: 'membre', libelle: 'Membre' },
-  { id: 'bureau', libelle: 'Bureau' },
+  { id: 'dirigeant', libelle: 'Dirigeant 🎩' },
+  { id: 'secretaire', libelle: 'Secrétaire général' },
   { id: 'tresorier', libelle: 'Trésorier' },
 ];
 
@@ -20,6 +23,7 @@ export default function Connexion() {
   const [profil, setProfil] = useState<ProfilDemo>('membre');
   const [erreur, setErreur] = useState('');
   const [enCours, setEnCours] = useState(false);
+  const [installation, setInstallation] = useState(false);
 
   async function soumettre(e: FormEvent) {
     e.preventDefault();
@@ -82,8 +86,64 @@ export default function Connexion() {
             <LogIn size={18} /> {enCours ? 'Connexion…' : 'Se connecter'}
           </button>
           <p className="pied mt16">{DAHIRA.aide}</p>
+          {!MODE_DEMO && (
+            <p className="pied">
+              <button type="button" className="lien" onClick={() => setInstallation(true)}>Première utilisation : installer l'application</button>
+            </p>
+          )}
         </form>
+        <Feuille ouvert={installation} titre="Première installation" onFermer={() => setInstallation(false)}>
+          <Installation onCode={(tel, c) => { setTelephone(tel); setCode(c); }} />
+        </Feuille>
       </div>
     </div>
+  );
+}
+
+/** Création du tout premier compte (administrateur). Refusée par le serveur dès qu'un membre existe. */
+function Installation({ onCode }: { onCode: (telephone: string, code: string) => void }) {
+  const [f, setF] = useState({ prenom: '', nom: '', telephone: '' });
+  const [erreur, setErreur] = useState('');
+  const [enCours, setEnCours] = useState(false);
+  const [resultat, setResultat] = useState<{ telephone: string; code: string } | null>(null);
+
+  async function installer(e: FormEvent) {
+    e.preventDefault();
+    setErreur('');
+    setEnCours(true);
+    try {
+      const r = await api.installer(f);
+      setResultat({ telephone: telephoneLisible(r.membre.telephone), code: r.code });
+      onCode(telephoneLisible(r.membre.telephone), r.code);
+    } catch (err) {
+      setErreur(messageErreur(err));
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  if (resultat) {
+    return (
+      <>
+        <p className="petit">Votre compte administrateur est créé. Notez bien votre code :</p>
+        <div className="code-acces">{resultat.code.slice(0, 3)} {resultat.code.slice(3)}</div>
+        <button type="button" className="btn btn-clair btn-bloc" onClick={() => navigator.clipboard?.writeText(resultat.code)}><Copy size={17} /> Copier le code</button>
+        <p className="petit muted mt12">Le numéro et le code sont déjà remplis : fermez cette fenêtre et appuyez sur « Se connecter ». Ensuite, allez dans <b>Plus &gt; Espace bureau &gt; Paramètres</b> pour créer le bureau, les commissions et les cotisations.</p>
+      </>
+    );
+  }
+  return (
+    <form onSubmit={installer}>
+      <p className="petit muted" style={{ marginBottom: 14 }}>
+        À faire une seule fois, quand l'application est toute neuve. Vous devenez administrateur : vous pourrez ensuite créer les postes (Président, Secrétaire, Trésorier…), les commissions, les cotisations, et ajouter les membres.
+      </p>
+      <div className="deux-colonnes">
+        <label className="champ"><span>Prénom</span><input className="input" value={f.prenom} onChange={(e) => setF({ ...f, prenom: e.target.value })} required /></label>
+        <label className="champ"><span>Nom</span><input className="input" value={f.nom} onChange={(e) => setF({ ...f, nom: e.target.value })} required /></label>
+      </div>
+      <label className="champ"><span>Votre numéro de téléphone</span><input className="input" type="tel" inputMode="tel" placeholder="77 123 45 67" value={f.telephone} onChange={(e) => setF({ ...f, telephone: e.target.value })} required /></label>
+      {erreur && <p className="erreur-texte" role="alert">{erreur}</p>}
+      <button className="btn btn-or btn-bloc" disabled={enCours}><Sparkles size={18} /> {enCours ? 'Installation…' : 'Créer mon compte administrateur'}</button>
+    </form>
   );
 }

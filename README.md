@@ -11,13 +11,14 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-Sans accès Supabase, l'application démarre en **mode démonstration** avec des données fictives. L'écran de connexion propose alors trois profils : Membre, Bureau et Trésorier.
+Sans accès Supabase, l'application démarre en **mode démonstration** avec des données fictives. L'écran de connexion propose alors quatre profils : Membre, Dirigeant 🎩, Secrétaire général et Trésorier.
 
 ## Brancher Supabase
 
 1. Créez un projet sur supabase.com.
 2. Ouvrez **SQL Editor**, collez le contenu de `supabase/migrations/001_schema.sql` et exécutez-le.
-   Faites de même avec `supabase/migrations/002_droits.sql` (droits d'accès aux tables, indispensable sur les projets récents).
+   Faites de même avec `supabase/migrations/002_droits.sql` (droits d'accès aux tables, indispensable sur les projets récents),
+   puis `supabase/migrations/003_organisation.sql` (postes, commissions, règles de cotisation).
 3. Facultatif : exécutez `supabase/seed.sql` après avoir remplacé les numéros par ceux des comptes officiels.
 4. Dans **Authentication > Sign In / Providers**, désactivez « Allow new users to sign up ». Seul le bureau crée les comptes.
 5. Copiez `.env.example` en `.env.local` et collez l'URL du projet, la clé `anon` et la clé `service_role` (Project Settings > API).
@@ -34,9 +35,9 @@ Cet onglet utilise la fonction serveur `supabase/functions/gerer-membres` (elle 
 1. Supabase > **Edge Functions** > **Deploy a new function** > **Via Editor**.
 2. Nommez-la exactement `gerer-membres`, remplacez le code d'exemple par le contenu de `supabase/functions/gerer-membres/index.ts`, puis **Deploy function**.
 
-Règles appliquées par le serveur : le bureau gère les membres et le bureau ; seuls le trésorier et le contrôleur attribuent ou modifient les rôles de trésorerie ; personne ne change son propre rôle ni ne se désactive.
+Règles appliquées par le serveur : voir « Postes et droits » ci-dessous. Personne ne change son propre poste ni ne se désactive, et il reste toujours au moins un membre avec le droit « Paramètres ».
 
-Le tout premier compte du bureau doit être créé avec le script ci-dessous (ou dans le tableau de bord Supabase), puisque personne n'a encore accès à l'onglet.
+**Démarrer à partir de zéro** : sur une base vide, l'écran de connexion propose « Première utilisation : installer l'application ». La personne qui l'utilise devient administrateur et règle ensuite tout dans **Espace bureau > Paramètres** (un guide « Mise en route » la conduit étape par étape). Ce bouton est refusé dès qu'un membre existe.
 
 ## Ajouter les membres en masse (fichier CSV)
 
@@ -56,16 +57,25 @@ npm run import-membres -- --nouveau-code 771234567
 
 Le membre se connecte ensuite avec son numéro et son code. Aucun e-mail ni SMS n'est nécessaire.
 
-## Rôles
+## Postes et droits
 
-| Rôle | Droits |
+L'organisation se règle dans l'application (**Espace bureau > Paramètres**), sans toucher au code :
+
+- **Postes** : Président, Secrétaire général, Trésorier… On les crée, on les renomme, et on coche leurs droits. Pour changer de bureau, on nomme les nouveaux responsables ; l'historique garde la trace des anciens.
+- **Commissions** : liste libre. Sur la fiche d'un membre, on choisit sa commission et s'il en est le dirigeant 🎩 ou l'adjoint.
+- **Cotisations** : montant, fréquence (chaque semaine, chaque mois, chaque année, ou une fois à l'adhésion) et date de départ. Le montant peut changer selon la catégorie du membre (homme, femme, enfant…). L'application calcule qui est à jour et qui est en retard.
+
+| Droit | Permet |
 |---|---|
-| membre | Consulter, déclarer ses cotisations, répondre aux réunions et sorties, choisir d'afficher son numéro |
-| bureau | Publier annonces, événements, projets, documents et archives ; voir qui vient aux réunions |
-| tresorier | Droits du bureau, plus confirmer ou rejeter les cotisations et modifier les numéros officiels |
-| controleur | Mêmes droits que le trésorier : c'est la deuxième personne qui contrôle |
+| Membres | Ajouter, modifier, désactiver les membres sans poste ; choisir dirigeants et adjoints |
+| Publication | Annonces, événements, projets, documents, archives |
+| Voir les finances | Voir toutes les cotisations et la situation de chaque membre, sans rien modifier |
+| Trésorerie | Confirmer ou rejeter les cotisations, enregistrer un paiement en espèces, numéros officiels |
+| Paramètres | Postes, commissions, règles de cotisation, nominations ; comprend le droit « Membres » |
 
-Les droits sont appliqués dans la base de données elle-même, pas seulement dans l'application. Pour changer le rôle d'un membre, modifiez la colonne `role` dans la table `membres` depuis le tableau de bord Supabase, ou relancez l'import.
+Un **dirigeant ou adjoint** de commission, même sans poste, peut ajouter et modifier les membres simples de sa commission et voir leur situation de cotisation. Tout membre peut consulter, déclarer ses cotisations, voir sa propre situation et répondre aux réunions.
+
+Les droits sont vérifiés dans la base de données et dans la fonction serveur, pas seulement dans l'application.
 
 ## Mettre en ligne
 

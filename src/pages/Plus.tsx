@@ -5,7 +5,8 @@ import { useAuth, useMoi } from '../lib/auth';
 import { api } from '../lib/api';
 import { useAction } from '../lib/hooks';
 import { initiales, telephoneLisible } from '../lib/format';
-import { estBureau, LIBELLE_ROLE } from '../lib/types';
+import { accesBureau, LIBELLE_RESPONSABILITE } from '../lib/types';
+import { useReferentiel } from '../lib/referentiel';
 import { DAHIRA } from '../config';
 import { EnTete } from '../components/ui';
 
@@ -13,6 +14,7 @@ type InstallEvent = Event & { prompt: () => Promise<void> };
 
 export default function Plus() {
   const moi = useMoi();
+  const ref = useReferentiel();
   const { deconnecter, majMembre } = useAuth();
   const { executer, enCours } = useAction();
   const [installation, setInstallation] = useState<InstallEvent | null>(null);
@@ -38,8 +40,8 @@ export default function Plus() {
           <div className="flex1">
             <h2 style={{ fontFamily: 'var(--police-titre)', fontSize: '1.3rem' }}>{moi.prenom} {moi.nom}</h2>
             <div className="badges mt8">
-              <span className="badge badge-or">{LIBELLE_ROLE[moi.role]}</span>
-              {moi.commission && <span className="badge badge-vert">{moi.commission}</span>}
+              <span className="badge badge-or">{ref.nomPoste(moi.poste_id) ?? 'Membre'}</span>
+              {moi.commission_id && <span className="badge badge-vert">{moi.responsabilite ? `${LIBELLE_RESPONSABILITE[moi.responsabilite]} · ` : ''}{ref.nomCommission(moi.commission_id)}</span>}
             </div>
             <p className="petit muted mt8">{[moi.quartier, telephoneLisible(moi.telephone)].filter(Boolean).join(' · ')}</p>
           </div>
@@ -60,12 +62,12 @@ export default function Plus() {
         </div>
       </section>
 
-      {estBureau(moi) && (
+      {accesBureau(moi) && (
         <section className="section">
           <div className="menu-liste">
             <Link to="/bureau">
               <span className="raccourci-icone" style={{ background: 'var(--or-100)', color: 'var(--or-600)' }}><ShieldCheck size={18} /></span>
-              <span className="flex1">Espace bureau<small>Publier, gérer les membres, les événements et les cotisations</small></span>
+              <span className="flex1">Espace bureau<small>{moi.droits.parametres ? 'Membres, publications, cotisations et paramètres' : 'Selon les droits de votre poste'}</small></span>
               <ChevronRight size={18} className="chevron" />
             </Link>
           </div>

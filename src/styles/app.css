@@ -482,4 +482,27 @@ img { max-width: 100%; display: block; }
 .ornement::before, .ornement::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--or-400), transparent); }
 .pied { text-align: center; color: var(--texte-3); font-size: .78rem; margin-top: 8px; }
 
+/* Choix d'un membre (nominations, paiements) */
+.choix-membre { margin-bottom: 14px; }
+.choix-actuel { background: var(--vert-100); color: var(--vert-800); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+.choix-liste { margin-top: 8px; max-height: 260px; overflow-y: auto; border: 1px solid var(--bordure); border-radius: 14px; background: var(--surface); }
+.choix-liste button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; border: 0; border-bottom: 1px solid var(--bordure); background: transparent; padding: 9px 12px; text-align: left; color: var(--texte); min-width: 0; }
+.choix-liste button:last-child { border-bottom: 0; }
+.choix-liste button.actif { background: var(--or-100); }
+
+/* Paramètres */
+.droits { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.titulaire { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--bordure); }
+.titulaire:first-of-type { border-top: 0; }
+.etape-demarrage { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+.etape-demarrage .pastille { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; font-size: .75rem; font-weight: 800; background: var(--fond-alt); color: var(--texte-2); }
+.etape-demarrage.fait .pastille { background: var(--vert-600); color: #fff; }
+.etape-demarrage.fait .gras { text-decoration: line-through; color: var(--texte-3); }
+
+/* Situation des cotisations */
+.situation-ligne { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--bordure); width: 100%; background: transparent; border-left: 0; border-right: 0; border-top: 0; text-align: left; color: var(--texte); }
+.situation-ligne:last-child { border-bottom: 0; }
+.montant-retard { color: var(--terre-500); font-weight: 800; white-space: nowrap; }
+.montant-ok { color: var(--vert-600); font-weight: 800; white-space: nowrap; }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

@@ -1,31 +1,54 @@
 import { supabase, MODE_DEMO } from './supabase';
 import * as demo from './demo';
 import type {
-  Annonce, Archive, Cotisation, DocumentDahira, Evenement, FicheMembreSaisie, InfoCotisation, Membre, MembreGestion, Projet,
-  StatutCotisation, TypeDocument, TypeEvenement,
+  Annonce, Archive, Categorie, Commission, Cotisation, DocumentDahira, Evenement, FicheMembreSaisie, HistoriquePoste, InfoCotisation,
+  Membre, MembreGestion, Moi, Poste, Projet, Situation, StatutCotisation, TypeCotisation, TypeDocument, TypeEvenement,
 } from './types';
+import { droitsDuPoste } from './types';
 import { normaliserTelephone } from './format';
+import { montantPour, nbEcheances } from './cotisations';
 
 export interface NouvelleCotisation {
   montant: number;
   date_paiement: string;
+  type_id: string | null;
   projet_id: string | null;
   moyen: string | null;
   reference: string | null;
   fichier: File | null;
+}
+export interface PaiementRecu {
+  membre_id: string;
+  montant: number;
+  date_paiement: string;
+  type_id: string | null;
+  projet_id: string | null;
+  moyen: string | null;
+  reference: string | null;
+  note: string | null;
 }
 export interface NouvelEvenement { titre: string; type: TypeEvenement; debut: string; lieu: string; description: string }
 export interface NouveauProjet {
   id?: string; nom: string; description: string; responsable: string; statut: Projet['statut'];
   objectif: number; montant_depense: number; date_debut: string | null; date_fin: string | null; a_la_une: boolean;
 }
+export interface Referentiel {
+  postes: Poste[];
+  commissions: Commission[];
+  categories: Categorie[];
+  types: TypeCotisation[];
+}
+export type SaisieMembre = FicheMembreSaisie & { telephone_visible?: boolean };
+export interface PageCotisations { lignes: Cotisation[]; encore: boolean }
 
 /** Types d'événements pour lesquels on demande « Je viens / Je ne viens pas » */
 export const AVEC_REPONSE: TypeEvenement[] = ['reunion', 'sortie'];
+/** Nombre de cotisations chargées à la fois dans l'historique de la trésorerie */
+export const PAR_PAGE = 100;
 
 // Membre connecté : renseigné par le contexte d'authentification
-let moi: Membre | null = null;
-export const definirMembreCourant = (m: Membre | null) => { moi = m; };
+let moi: Moi | null = null;
+export const definirMembreCourant = (m: Moi | null) => { moi = m; };
 const membreCourant = () => {
   if (!moi) throw new Error('Session expirée. Reconnectez-vous.');
   return moi;
@@ -38,8 +61,18 @@ export function messageErreur(e: unknown): string {
   if (/row-level security|permission denied/i.test(msg)) return "Vous n'avez pas le droit de faire cette action.";
   if (/rate limit|too many/i.test(msg)) return 'Trop de tentatives. Patientez quelques minutes.';
   if (/failed to send a request/i.test(msg)) return 'Pas de connexion internet. Réessayez.';
+  if (/duplicate key|already exists/i.test(msg)) return 'Ce nom existe déjà.';
+  if (/cotisations_type_id_fkey|violates foreign key constraint.*cotisations/i.test(msg)) {
+    return 'Des paiements utilisent cette règle : désactivez-la plutôt que de la supprimer.';
+  }
+  if (/does not exist|schema cache|could not find/i.test(msg)) {
+    return "La base de données n'est pas à jour : exécutez le script 003_organisation.sql dans Supabase.";
+  }
   return msg;
 }
+
+/** Remplace le texte vide par null avant l'envoi */
+const ouNull = (s: string | null | undefined) => (s && s.trim() ? s.trim() : null);
 
 /* ===================================================================== */
 /* Supabase                                                              */
@@ -50,7 +83,8 @@ function ok<T>(r: { data: T | null; error: { message: string } | null }): T {
 }
 const sb = () => supabase!;
 
-const COLONNES_GESTION = 'id,prenom,nom,telephone,quartier,commission,role,telephone_visible,date_adhesion,actif,user_id';
+const COLONNES_MEMBRE = 'id,prenom,nom,telephone,quartier,commission_id,poste_id,responsabilite,categorie_id,telephone_visible,date_adhesion';
+const COLONNES_GESTION = `${COLONNES_MEMBRE},actif,user_id`;
 
 /** Appelle la fonction serveur « gerer-membres » (elle seule peut créer des comptes et des codes) */
 async function appelGestion<T>(action: string, donnees: Record<string, unknown>): Promise<T> {
@@ -69,9 +103,46 @@ async function appelGestion<T>(action: string, donnees: Record<string, unknown>)
   throw new Error(error.message);
 }
 
+/** Champs de la fiche envoyés à la fonction serveur */
+const ficheVersServeur = (f: SaisieMembre) => ({
+  prenom: f.prenom, nom: f.nom, telephone: f.telephone, quartier: f.quartier,
+  commission_id: f.commission_id || null, responsabilite: f.responsabilite || null, categorie_id: f.categorie_id || null,
+  poste_id: f.poste_id || null, date_adhesion: f.date_adhesion || null, telephone_visible: f.telephone_visible,
+});
+
+const versCotisation = (c: Cotisation & { membre?: { prenom: string; nom: string } | null; projet?: { nom: string } | null }): Cotisation => {
+  const { membre, projet, ...reste } = c;
+  return { ...reste, montant: Number(c.montant), membre_nom: membre ? `${membre.prenom} ${membre.nom}` : c.membre_nom, projet_nom: projet?.nom ?? null };
+};
+
 const apiSupabase = {
+  /** Fiche et droits du membre connecté */
+  async chargerMoi(userId: string): Promise<Moi | null> {
+    const r = ok(await sb().from('membres').select(`${COLONNES_MEMBRE},poste:postes(*)`).eq('user_id', userId).maybeSingle()) as (Membre & { poste: Poste | null }) | null;
+    if (!r) return null;
+    const { poste, ...m } = r;
+    return { ...m, droits: droitsDuPoste(poste) };
+  },
+  async installer(f: { prenom: string; nom: string; telephone: string }): Promise<{ membre: MembreGestion; code: string }> {
+    return appelGestion('installer', f);
+  },
+
   async annuaire(): Promise<Membre[]> {
     return ok(await sb().rpc('annuaire')) as Membre[];
+  },
+  async referentiel(): Promise<Referentiel> {
+    const [postes, commissions, categories, types] = await Promise.all([
+      sb().from('postes').select('*').order('ordre').order('nom'),
+      sb().from('commissions').select('*').order('ordre').order('nom'),
+      sb().from('categories').select('*').order('ordre').order('nom'),
+      sb().from('types_cotisation').select('*').order('ordre').order('nom'),
+    ]);
+    return {
+      postes: ok(postes) as Poste[],
+      commissions: ok(commissions) as Commission[],
+      categories: ok(categories) as Categorie[],
+      types: (ok(types) as TypeCotisation[]).map((t) => ({ ...t, montant: Number(t.montant), montants_categorie: t.montants_categorie ?? {} })),
+    };
   },
   async annonces(limite?: number): Promise<Annonce[]> {
     let q = sb().from('annonces').select('*').order('publie_le', { ascending: false });
@@ -113,8 +184,13 @@ const apiSupabase = {
     return ok(await sb().from('infos_cotisation').select('id,numero,operateur,titulaire').eq('actif', true).order('ordre')) as InfoCotisation[];
   },
   async mesCotisations(): Promise<Cotisation[]> {
-    const rows = ok(await sb().from('cotisations').select('*, projet:projets(nom)').eq('membre_id', membreCourant().id).order('created_at', { ascending: false })) as (Cotisation & { projet: { nom: string } | null })[];
-    return rows.map(({ projet, ...c }) => ({ ...c, montant: Number(c.montant), projet_nom: projet?.nom ?? null }));
+    const rows = ok(await sb().from('cotisations').select('*, projet:projets(nom)').eq('membre_id', membreCourant().id).order('created_at', { ascending: false })) as Cotisation[];
+    return rows.map(versCotisation);
+  },
+  /** Situation « à jour / en retard » : la mienne, ou celle de tous les membres que j'ai le droit de voir */
+  async situation(membreId?: string): Promise<Situation[]> {
+    const rows = ok(await sb().rpc('situation_cotisations', { p_membre: membreId ?? null })) as Situation[];
+    return rows.map((l) => ({ ...l, montant_unitaire: Number(l.montant_unitaire), du: Number(l.du), paye: Number(l.paye), en_attente: Number(l.en_attente) }));
   },
   async declarerCotisation(d: NouvelleCotisation) {
     const m = membreCourant();
@@ -126,7 +202,7 @@ const apiSupabase = {
       ok(await sb().storage.from('recus').upload(recu_path, d.fichier, { contentType: d.fichier.type, upsert: false }));
     }
     ok(await sb().from('cotisations').insert({
-      membre_id: m.id, montant: d.montant, date_paiement: d.date_paiement, projet_id: d.projet_id,
+      membre_id: m.id, montant: d.montant, date_paiement: d.date_paiement, type_id: d.type_id, projet_id: d.projet_id,
       moyen: d.moyen, reference: d.reference, recu_path,
     }));
   },
@@ -137,7 +213,7 @@ const apiSupabase = {
     ok(await sb().rpc('changer_visibilite', { p_visible: visible }));
   },
 
-  /* ----- Bureau ----- */
+  /* ----- Bureau : publication ----- */
   async publierAnnonce(a: { titre: string; texte: string; important: boolean }) {
     const m = membreCourant();
     ok(await sb().from('annonces').insert({ ...a, auteur_id: m.id, auteur_nom: `${m.prenom} ${m.nom}` }));
@@ -157,16 +233,51 @@ const apiSupabase = {
   async ajouterArchive(a: { titre: string; annee: number; resume: string; lien_photos: string | null; lien_compte_rendu: string | null }) { ok(await sb().from('archives').insert(a)); },
   async supprimerArchive(id: string) { ok(await sb().from('archives').delete().eq('id', id)); },
 
-  /* ----- Membres (bureau) ----- */
+  /* ----- Bureau : paramètres ----- */
+  async enregistrerPoste(p: Omit<Poste, 'id'> & { id?: string }) {
+    const { id, ...v } = p;
+    const valeurs = { ...v, description: ouNull(v.description) };
+    if (id) ok(await sb().from('postes').update(valeurs).eq('id', id));
+    else ok(await sb().from('postes').insert(valeurs));
+  },
+  async supprimerPoste(id: string) { ok(await sb().from('postes').delete().eq('id', id)); },
+  async enregistrerCommission(c: Omit<Commission, 'id'> & { id?: string }) {
+    const { id, ...v } = c;
+    const valeurs = { ...v, description: ouNull(v.description) };
+    if (id) ok(await sb().from('commissions').update(valeurs).eq('id', id));
+    else ok(await sb().from('commissions').insert(valeurs));
+  },
+  async supprimerCommission(id: string) { ok(await sb().from('commissions').delete().eq('id', id)); },
+  async enregistrerCategorie(c: Omit<Categorie, 'id'> & { id?: string }) {
+    const { id, ...v } = c;
+    if (id) ok(await sb().from('categories').update(v).eq('id', id));
+    else ok(await sb().from('categories').insert(v));
+  },
+  async supprimerCategorie(id: string) { ok(await sb().from('categories').delete().eq('id', id)); },
+  async enregistrerTypeCotisation(t: Omit<TypeCotisation, 'id'> & { id?: string }) {
+    const { id, ...v } = t;
+    const valeurs = { ...v, description: ouNull(v.description), fin: v.fin || null };
+    if (id) ok(await sb().from('types_cotisation').update(valeurs).eq('id', id));
+    else ok(await sb().from('types_cotisation').insert(valeurs));
+  },
+  async supprimerTypeCotisation(id: string) { ok(await sb().from('types_cotisation').delete().eq('id', id)); },
+  async historiquePostes(): Promise<HistoriquePoste[]> {
+    return ok(await sb().from('historique_postes').select('*').order('debut', { ascending: false }).limit(300)) as HistoriquePoste[];
+  },
+
+  /* ----- Membres (bureau et dirigeants de commission) ----- */
   async membresGestion(): Promise<MembreGestion[]> {
     const rows = ok(await sb().from('membres').select(COLONNES_GESTION).order('prenom').order('nom')) as (Omit<MembreGestion, 'a_un_compte'> & { user_id: string | null })[];
     return rows.map(({ user_id, ...m }) => ({ ...m, a_un_compte: !!user_id }));
   },
-  async creerMembre(f: FicheMembreSaisie & { telephone_visible: boolean }): Promise<{ membre: MembreGestion; code: string }> {
-    return appelGestion('creer', { ...f });
+  async creerMembre(f: SaisieMembre): Promise<{ membre: MembreGestion; code: string }> {
+    return appelGestion('creer', ficheVersServeur(f));
   },
-  async modifierMembre(id: string, f: FicheMembreSaisie): Promise<MembreGestion> {
-    return (await appelGestion<{ membre: MembreGestion }>('modifier', { id, ...f })).membre;
+  async modifierMembre(id: string, f: SaisieMembre): Promise<MembreGestion> {
+    return (await appelGestion<{ membre: MembreGestion }>('modifier', { id, ...ficheVersServeur(f) })).membre;
+  },
+  async nommer(id: string, posteId: string | null): Promise<MembreGestion> {
+    return (await appelGestion<{ membre: MembreGestion }>('nommer', { id, poste_id: posteId })).membre;
   },
   async nouveauCode(id: string): Promise<string> {
     return (await appelGestion<{ code: string }>('nouveau_code', { id })).code;
@@ -176,14 +287,20 @@ const apiSupabase = {
   },
 
   /* ----- Trésorerie ----- */
-  async toutesCotisations(statut?: StatutCotisation): Promise<Cotisation[]> {
-    let q = sb().from('cotisations').select('*, membre:membres!cotisations_membre_fk(prenom,nom), projet:projets(nom)').order('created_at', { ascending: false }).limit(500);
-    if (statut) q = q.eq('statut', statut);
-    const rows = ok(await q) as (Cotisation & { membre: { prenom: string; nom: string } | null; projet: { nom: string } | null })[];
-    return rows.map(({ membre, projet, ...c }) => ({ ...c, montant: Number(c.montant), membre_nom: membre ? `${membre.prenom} ${membre.nom}` : '?', projet_nom: projet?.nom ?? null }));
+  async toutesCotisations(statut: StatutCotisation, depuis = 0): Promise<PageCotisations> {
+    const rows = ok(await sb().from('cotisations')
+      .select('*, membre:membres!cotisations_membre_fk(prenom,nom), projet:projets(nom)')
+      .eq('statut', statut).order('created_at', { ascending: false }).range(depuis, depuis + PAR_PAGE)) as Cotisation[];
+    return { lignes: rows.slice(0, PAR_PAGE).map(versCotisation), encore: rows.length > PAR_PAGE };
   },
   async validerCotisation(id: string, statut: StatutCotisation, note?: string) {
     ok(await sb().rpc('valider_cotisation', { p_id: id, p_statut: statut, p_note: note ?? null }));
+  },
+  async enregistrerPaiement(p: PaiementRecu) {
+    ok(await sb().rpc('enregistrer_paiement', {
+      p_membre: p.membre_id, p_montant: p.montant, p_date: p.date_paiement, p_type: p.type_id, p_projet: p.projet_id,
+      p_moyen: p.moyen, p_reference: p.reference, p_note: p.note,
+    }));
   },
   async lienRecu(path: string): Promise<string> {
     const r = ok(await sb().storage.from('recus').createSignedUrl(path, 3600)) as { signedUrl: string };
@@ -206,41 +323,105 @@ const nomMembre = (id: string) => {
   return m ? `${m.prenom} ${m.nom}` : '?';
 };
 const nomProjet = (id: string | null) => demo.projets.find((p) => p.id === id)?.nom ?? null;
-
-// Démo : membres désactivés et contrôle des droits (mêmes règles que la fonction serveur)
-const inactifsDemo = new Set<string>();
-const versGestion = (m: Membre): MembreGestion => ({ ...m, actif: !inactifsDemo.has(m.id), a_un_compte: true });
+const posteDemo = (id: string | null) => demo.postes.find((p) => p.id === id) ?? null;
+const droitsDemo = (m: Membre) => droitsDuPoste(posteDemo(m.poste_id));
+const versMoi = (m: Membre): Moi => {
+  const { actif: _a, ...f } = m as Membre & { actif?: boolean };
+  return { ...f, droits: droitsDemo(m) };
+};
+const versGestion = ({ ...m }: (typeof demo.membres)[number]): MembreGestion => ({ ...m, a_un_compte: true });
 const codeDemo = () => String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
-function controleDemo(f: { prenom: string; nom: string; telephone: string; role: Membre['role'] }, saufId?: string) {
-  const moiDemo = membreCourant();
-  if (moiDemo.role === 'membre') throw new Error('Action réservée aux membres du bureau.');
+
+/** Mêmes règles que la fonction serveur gerer-membres */
+function droitsGestionDemo() {
+  const m = membreCourant();
+  const d = droitsDemo(m);
+  const maCommission = m.responsabilite && m.commission_id ? m.commission_id : null;
+  if (!d.membres && !maCommission) throw new Error('Action réservée au bureau et aux dirigeants de commission.');
+  return { moi: m, d, maCommission };
+}
+function cibleDemo(id: string) {
+  const { moi: m, d, maCommission } = droitsGestionDemo();
+  const c = demo.membres.find((x) => x.id === id);
+  if (!c) throw new Error('Membre introuvable.');
+  if (c.id === m.id) return c;
+  if (c.poste_id && !d.parametres) throw new Error('Ce membre occupe un poste du bureau : seul un responsable avec le droit « Paramètres » peut modifier sa fiche.');
+  if (!d.membres && (c.commission_id !== maCommission || c.responsabilite)) throw new Error('Vous pouvez seulement gérer les membres simples de votre commission.');
+  return c;
+}
+function ficheDemo(f: SaisieMembre, cible?: (typeof demo.membres)[number]) {
+  const { moi: m, d, maCommission } = droitsGestionDemo();
   if (!f.prenom.trim() || !f.nom.trim()) throw new Error('Le prénom et le nom sont obligatoires.');
   const tel = normaliserTelephone(f.telephone);
   if (tel.length < 11 || tel.length > 15) throw new Error('Numéro de téléphone invalide. Exemple : 77 123 45 67.');
-  const doublon = demo.membres.find((m) => m.telephone === tel && m.id !== saufId);
+  const doublon = demo.membres.find((x) => x.telephone === tel && x.id !== cible?.id);
   if (doublon) throw new Error(`Ce numéro est déjà celui de ${doublon.prenom} ${doublon.nom}.`);
-  const tresorerie = (r: Membre['role']) => r === 'tresorier' || r === 'controleur';
-  if (tresorerie(f.role) && !tresorerie(moiDemo.role)) throw new Error('Seuls le trésorier et le contrôleur peuvent attribuer ce rôle.');
-  return tel;
-}
-function cibleDemo(id: string) {
-  const m = demo.membres.find((x) => x.id === id);
-  if (!m) throw new Error('Membre introuvable.');
-  const r = membreCourant().role;
-  if ((m.role === 'tresorier' || m.role === 'controleur') && r !== 'tresorier' && r !== 'controleur') {
-    throw new Error('Seuls le trésorier et le contrôleur peuvent modifier un membre de la trésorerie.');
+  const poste = f.poste_id || null;
+  if (poste !== (cible?.poste_id ?? null)) {
+    if (!d.parametres) throw new Error('Seul un responsable avec le droit « Paramètres » peut nommer à un poste.');
+    if (cible?.id === m.id) throw new Error('Vous ne pouvez pas changer votre propre poste. Demandez à un autre responsable.');
   }
-  return m;
+  const commission_id = d.membres ? f.commission_id || null : maCommission;
+  return {
+    prenom: f.prenom.trim(), nom: f.nom.trim(), telephone: tel, quartier: ouNull(f.quartier), categorie_id: f.categorie_id || null,
+    commission_id, responsabilite: d.membres ? (commission_id ? f.responsabilite || null : null) : cible?.responsabilite ?? null,
+    poste_id: poste, ...(f.date_adhesion ? { date_adhesion: f.date_adhesion } : {}),
+  };
+}
+function tracerDemo(m: Membre, ancien: string | null) {
+  if (ancien === m.poste_id) return;
+  const auj = new Date().toISOString().slice(0, 10);
+  demo.historiquePostes.filter((h) => h.membre_id === m.id && !h.fin).forEach((h) => { h.fin = auj; });
+  const p = posteDemo(m.poste_id);
+  if (p) demo.historiquePostes.unshift({ id: nouvelId(), membre_id: m.id, membre_nom: `${m.prenom} ${m.nom}`, poste_nom: p.nom, debut: auj, fin: null });
+}
+function garderAdminDemo() {
+  if (!demo.membres.some((m) => m.actif && posteDemo(m.poste_id)?.droit_parametres)) {
+    throw new Error('Il doit rester au moins un membre actif avec le droit « Paramètres ». Nommez d\'abord quelqu\'un d\'autre.');
+  }
+}
+/** Applique une modification et l'annule si elle retire le dernier administrateur */
+function avecGardeFou(action: () => void, annuler: () => void) {
+  action();
+  try { garderAdminDemo(); } catch (e) { annuler(); throw e; }
+}
+function exigerDemo(droit: 'parametres' | 'tresorerie') {
+  if (!droitsDemo(membreCourant())[droit]) throw new Error("Vous n'avez pas le droit de faire cette action.");
+}
+function enregistrerDemo<T extends { id: string }>(liste: T[], v: Omit<T, 'id'> & { id?: string }) {
+  exigerDemo('parametres');
+  if (v.id) Object.assign(liste.find((x) => x.id === v.id)!, v);
+  else liste.push({ ...v, id: nouvelId() } as T);
+}
+function retirerDemo<T extends { id: string }>(liste: T[], id: string) {
+  exigerDemo('parametres');
+  const i = liste.findIndex((x) => x.id === id);
+  if (i >= 0) liste.splice(i, 1);
 }
 
 const apiDemo: typeof apiSupabase = {
+  async chargerMoi(id) {
+    const m = demo.membres.find((x) => x.id === id && x.actif);
+    return m ? versMoi(m) : null;
+  },
+  async installer() {
+    await pause();
+    throw new Error("L'application est déjà installée (mode démonstration).");
+  },
   async annuaire() {
     await pause();
-    const voitTout = membreCourant().role !== 'membre';
+    const m = membreCourant();
+    const voitTout = droitsDemo(m).membres;
+    const maCommission = m.responsabilite ? m.commission_id : null;
     return demo.membres
-      .filter((m) => !inactifsDemo.has(m.id))
-      .map((m) => ({ ...m, telephone: m.telephone_visible || voitTout || m.id === moi?.id ? m.telephone : null }))
+      .filter((x) => x.actif)
+      .map(({ actif: _a, ...x }) => ({ ...x, telephone: x.telephone_visible || voitTout || x.id === m.id || (maCommission && x.commission_id === maCommission) ? x.telephone : null }))
       .sort((a, b) => `${a.prenom} ${a.nom}`.localeCompare(`${b.prenom} ${b.nom}`));
+  },
+  async referentiel() {
+    await pause();
+    const tri = <T extends { ordre: number; nom: string }>(l: T[]) => [...l].sort((a, b) => a.ordre - b.ordre || a.nom.localeCompare(b.nom));
+    return { postes: tri(demo.postes), commissions: tri(demo.commissions), categories: tri(demo.categories), types: tri(demo.typesCotisation) };
   },
   async annonces(limite?: number) {
     await pause();
@@ -280,11 +461,27 @@ const apiDemo: typeof apiSupabase = {
     const m = membreCourant();
     return demo.cotisations.filter((c) => c.membre_id === m.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((c) => ({ ...c, projet_nom: nomProjet(c.projet_id) }));
   },
+  async situation(membreId) {
+    await pause();
+    const m = membreCourant();
+    const d = droitsDemo(m);
+    const maCommission = m.responsabilite ? m.commission_id : null;
+    const visibles = demo.membres.filter((x) => x.actif && (!membreId || x.id === membreId)
+      && (x.id === m.id || d.finances || (maCommission && x.commission_id === maCommission)));
+    const types = demo.typesCotisation.filter((t) => t.actif).sort((a, b) => a.ordre - b.ordre);
+    return visibles.sort((a, b) => `${a.prenom} ${a.nom}`.localeCompare(`${b.prenom} ${b.nom}`)).flatMap((x) => types.map((t): Situation => {
+      const unitaire = montantPour(t, x);
+      const nb = nbEcheances(t.frequence, t.debut, t.fin, x.date_adhesion);
+      const siennes = demo.cotisations.filter((c) => c.membre_id === x.id && c.type_id === t.id);
+      const somme = (s: string) => siennes.filter((c) => c.statut === s).reduce((acc, c) => acc + c.montant, 0);
+      return { membre_id: x.id, prenom: x.prenom, nom: x.nom, commission_id: x.commission_id, type_id: t.id, montant_unitaire: unitaire, nb_echeances: nb, du: unitaire * nb, paye: somme('confirme'), en_attente: somme('en_attente') };
+    }));
+  },
   async declarerCotisation(d) {
     await pause();
     demo.cotisations.push({
       id: nouvelId(), membre_id: membreCourant().id, montant: d.montant, date_paiement: d.date_paiement, moyen: d.moyen, reference: d.reference,
-      projet_id: d.projet_id, recu_path: d.fichier ? URL.createObjectURL(d.fichier) : null, statut: 'en_attente', confirme_par_nom: null, confirme_le: null, note: null, created_at: new Date().toISOString(),
+      projet_id: d.projet_id, type_id: d.type_id, recu_path: d.fichier ? URL.createObjectURL(d.fichier) : null, statut: 'en_attente', confirme_par_nom: null, confirme_le: null, note: null, created_at: new Date().toISOString(),
     });
   },
   async annulerDeclaration(id) {
@@ -316,58 +513,118 @@ const apiDemo: typeof apiSupabase = {
   async supprimerDocument(id) { await pause(); demo.documents.splice(demo.documents.findIndex((d) => d.id === id), 1); },
   async ajouterArchive(a) { await pause(); demo.archives.push({ ...a, id: nouvelId() }); },
   async supprimerArchive(id) { await pause(); demo.archives.splice(demo.archives.findIndex((a) => a.id === id), 1); },
-  async toutesCotisations(statut) {
+
+  async enregistrerPoste(p) {
     await pause();
-    return demo.cotisations
-      .filter((c) => !statut || c.statut === statut)
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))
-      .map((c) => ({ ...c, membre_nom: nomMembre(c.membre_id), projet_nom: nomProjet(c.projet_id) }));
+    const avant = p.id ? { ...posteDemo(p.id)! } : null;
+    avecGardeFou(() => enregistrerDemo(demo.postes, p), () => { if (avant) Object.assign(posteDemo(avant.id)!, avant); });
   },
-  async validerCotisation(id, statut, note) {
+  async supprimerPoste(id) {
     await pause();
-    const m = membreCourant();
-    const c = demo.cotisations.find((x) => x.id === id);
-    if (!c) throw new Error('Cotisation introuvable');
-    Object.assign(c, { statut, note: note ?? c.note, confirme_par_nom: statut === 'en_attente' ? null : `${m.prenom} ${m.nom}`, confirme_le: statut === 'en_attente' ? null : new Date().toISOString() });
+    const n = demo.membres.filter((m) => m.poste_id === id).length;
+    if (n) throw new Error(`Ce poste est encore attribué à ${n} membre(s). Retirez-le d'abord de leur fiche.`);
+    retirerDemo(demo.postes, id);
   },
+  async enregistrerCommission(c) { await pause(); enregistrerDemo(demo.commissions, c); },
+  async supprimerCommission(id) {
+    await pause();
+    retirerDemo(demo.commissions, id);
+    demo.membres.filter((m) => m.commission_id === id).forEach((m) => { m.commission_id = null; m.responsabilite = null; });
+  },
+  async enregistrerCategorie(c) { await pause(); enregistrerDemo(demo.categories, c); },
+  async supprimerCategorie(id) {
+    await pause();
+    retirerDemo(demo.categories, id);
+    demo.membres.filter((m) => m.categorie_id === id).forEach((m) => { m.categorie_id = null; });
+  },
+  async enregistrerTypeCotisation(t) { await pause(); enregistrerDemo(demo.typesCotisation, { ...t, fin: t.fin || null }); },
+  async supprimerTypeCotisation(id) {
+    await pause();
+    if (demo.cotisations.some((c) => c.type_id === id)) throw new Error('Des paiements utilisent cette règle : désactivez-la plutôt que de la supprimer.');
+    retirerDemo(demo.typesCotisation, id);
+  },
+  async historiquePostes() { await pause(); return [...demo.historiquePostes]; },
+
   async membresGestion() {
     await pause();
-    return [...demo.membres].sort((a, b) => `${a.prenom} ${a.nom}`.localeCompare(`${b.prenom} ${b.nom}`)).map(versGestion);
+    const { d, maCommission, moi: m } = droitsGestionDemo();
+    return demo.membres
+      .filter((x) => d.membres || d.finances || x.id === m.id || x.commission_id === maCommission)
+      .sort((a, b) => `${a.prenom} ${a.nom}`.localeCompare(`${b.prenom} ${b.nom}`)).map(versGestion);
   },
   async creerMembre(f) {
     await pause();
-    const tel = controleDemo(f);
-    const m: Membre = {
-      id: nouvelId(), prenom: f.prenom.trim(), nom: f.nom.trim(), telephone: tel, quartier: f.quartier.trim() || null,
-      commission: f.commission.trim() || null, role: f.role, telephone_visible: f.telephone_visible, date_adhesion: new Date().toISOString().slice(0, 10),
-    };
+    const v = ficheDemo(f);
+    const m = { id: nouvelId(), telephone_visible: !!f.telephone_visible, date_adhesion: new Date().toISOString().slice(0, 10), actif: true, ...v };
     demo.membres.push(m);
+    tracerDemo(m, null);
     return { membre: versGestion(m), code: codeDemo() };
   },
   async modifierMembre(id, f) {
     await pause();
     const m = cibleDemo(id);
-    if (id === membreCourant().id && f.role !== m.role) throw new Error('Vous ne pouvez pas changer votre propre rôle. Demandez à un autre membre du bureau.');
-    const tel = controleDemo(f, id);
-    Object.assign(m, { prenom: f.prenom.trim(), nom: f.nom.trim(), telephone: tel, quartier: f.quartier.trim() || null, commission: f.commission.trim() || null, role: f.role });
+    const v = ficheDemo(f, m);
+    const avant = { ...m };
+    avecGardeFou(() => Object.assign(m, v), () => Object.assign(m, avant));
+    tracerDemo(m, avant.poste_id);
+    return versGestion(m);
+  },
+  async nommer(id, posteId) {
+    await pause();
+    exigerDemo('parametres');
+    const m = cibleDemo(id);
+    if (m.id === membreCourant().id) throw new Error('Vous ne pouvez pas changer votre propre poste. Demandez à un autre responsable.');
+    if (!m.actif) throw new Error("Ce membre est désactivé. Réactivez-le d'abord.");
+    const ancien = m.poste_id;
+    avecGardeFou(() => { m.poste_id = posteId; }, () => { m.poste_id = ancien; });
+    tracerDemo(m, ancien);
     return versGestion(m);
   },
   async nouveauCode(id) {
     await pause();
     const m = cibleDemo(id);
-    if (inactifsDemo.has(m.id)) throw new Error("Ce membre est désactivé. Réactivez-le d'abord.");
+    if (!m.actif) throw new Error("Ce membre est désactivé. Réactivez-le d'abord.");
     return codeDemo();
   },
   async activerMembre(id, actif) {
     await pause();
     const m = cibleDemo(id);
     if (id === membreCourant().id && !actif) throw new Error('Vous ne pouvez pas désactiver votre propre compte.');
-    if (actif) inactifsDemo.delete(id); else inactifsDemo.add(id);
+    avecGardeFou(() => { m.actif = actif; }, () => { m.actif = !actif; });
     return versGestion(m);
+  },
+
+  async toutesCotisations(statut, depuis = 0) {
+    await pause();
+    const toutes = demo.cotisations
+      .filter((c) => c.statut === statut)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((c) => ({ ...c, membre_nom: nomMembre(c.membre_id), projet_nom: nomProjet(c.projet_id) }));
+    return { lignes: toutes.slice(depuis, depuis + PAR_PAGE), encore: toutes.length > depuis + PAR_PAGE };
+  },
+  async validerCotisation(id, statut, note) {
+    await pause();
+    exigerDemo('tresorerie');
+    const m = membreCourant();
+    const c = demo.cotisations.find((x) => x.id === id);
+    if (!c) throw new Error('Cotisation introuvable');
+    Object.assign(c, { statut, note: note ?? c.note, confirme_par_nom: statut === 'en_attente' ? null : `${m.prenom} ${m.nom}`, confirme_le: statut === 'en_attente' ? null : new Date().toISOString() });
+  },
+  async enregistrerPaiement(p) {
+    await pause();
+    exigerDemo('tresorerie');
+    if (!(p.montant > 0)) throw new Error('Montant invalide');
+    const m = membreCourant();
+    demo.cotisations.push({
+      id: nouvelId(), membre_id: p.membre_id, montant: p.montant, date_paiement: p.date_paiement, moyen: p.moyen, reference: p.reference,
+      projet_id: p.projet_id, type_id: p.type_id, recu_path: null, statut: 'confirme', confirme_par_nom: `${m.prenom} ${m.nom}`,
+      confirme_le: new Date().toISOString(), note: p.note, created_at: new Date().toISOString(),
+    });
   },
   async lienRecu(path) { return path; },
   async modifierInfoCotisation(i) {
     await pause();
+    exigerDemo('tresorerie');
     if (i.id) Object.assign(demo.infosCotisation.find((x) => x.id === i.id)!, i);
     else demo.infosCotisation.push({ ...i, id: nouvelId() });
   },
