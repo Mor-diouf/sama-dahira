@@ -110,10 +110,10 @@ export const historiquePostes: HistoriquePoste[] = [
 ];
 
 export const annonces: Annonce[] = [
-  { id: 'a1', titre: 'Préparatifs du Grand Magal', texte: "Chers disciples, la commission Organisation lance les préparatifs du Grand Magal de Touba. Les cotisations pour le transport et la restauration sont ouvertes dès aujourd'hui.\n\nQue Serigne Touba agrée nos efforts.", important: true, auteur_nom: 'Cheikh Mbacké', publie_le: dans(-1, 9, 30) },
-  { id: 'a2', titre: 'Kourel de vendredi', texte: 'Le kourel se réunit vendredi après la prière de Ichâ à Keur Serigne Bi. Les nouveaux membres de la commission culturelle sont les bienvenus.', important: false, auteur_nom: 'Aminata Sarr', publie_le: dans(-3, 18) },
-  { id: 'a3', titre: 'Bilan de la journée de Set Setal', texte: "Merci aux 65 membres présents pour le nettoyage de la mosquée du quartier. Les photos sont disponibles dans l'onglet Archives.", important: false, auteur_nom: 'Aminata Sarr', publie_le: dans(-8, 11) },
-  { id: 'a4', titre: 'Numéro officiel de cotisation', texte: "Les cotisations se font sur le numéro du trésorier, visible dans l'onglet Cotiser.", important: true, auteur_nom: 'Modou Fall', publie_le: dans(-15, 10) },
+  { id: 'a1', titre: 'Préparatifs du Grand Magal', texte: "Chers disciples, la commission Organisation lance les préparatifs du Grand Magal de Touba. Les cotisations pour le transport et la restauration sont ouvertes dès aujourd'hui.\n\nQue Serigne Touba agrée nos efforts.", important: true, auteur_nom: 'Cheikh Mbacké', image: null, image_url: null, modifie_le: null, publie_le: dans(-1, 9, 30) },
+  { id: 'a2', titre: 'Kourel de vendredi', texte: 'Le kourel se réunit vendredi après la prière de Ichâ à Keur Serigne Bi. Les nouveaux membres de la commission culturelle sont les bienvenus.', important: false, auteur_nom: 'Aminata Sarr', image: null, image_url: null, modifie_le: null, publie_le: dans(-3, 18) },
+  { id: 'a3', titre: 'Bilan de la journée de Set Setal', texte: "Merci aux 65 membres présents pour le nettoyage de la mosquée du quartier. Les photos sont disponibles dans l'onglet Archives.", important: false, auteur_nom: 'Aminata Sarr', image: null, image_url: null, modifie_le: null, publie_le: dans(-8, 11) },
+  { id: 'a4', titre: 'Numéro officiel de cotisation', texte: "Les cotisations se font sur le numéro du trésorier, visible dans l'onglet Cotiser.", important: true, auteur_nom: 'Modou Fall', image: null, image_url: null, modifie_le: null, publie_le: dans(-15, 10) },
 ];
 
 export const projets: Omit<Projet, 'montant_collecte' | 'affiche_url'>[] = [

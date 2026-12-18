@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Check, Clock, MapPin, MapPinned, Megaphone, Star, User, X } from 'lucide-react';
-import type { Annonce, Evenement, Projet } from '../lib/types';
+import { Check, Clock, MapPin, MapPinned, Star, User, X } from 'lucide-react';
+import type { Evenement, Projet } from '../lib/types';
 import { LIBELLE_STATUT_PROJET, LIBELLE_TYPE_EVT } from '../lib/types';
 import { AVEC_REPONSE } from '../lib/api';
 import { dateLongue, fcfa, heure, pourcentage, relatif } from '../lib/format';
@@ -85,27 +85,6 @@ export function CarteEvenement({ e, onRepondre, detail, onPartagerPosition }: {
           </p>
         </>
       )}
-    </article>
-  );
-}
-
-export function CarteAnnonce({ a, apercu }: { a: Annonce; apercu?: boolean }) {
-  const [ouverte, setOuverte] = useState(!apercu);
-  const longue = a.texte.length > 160;
-  return (
-    <article className={`carte annonce${a.important ? ' annonce-importante' : ''}${!ouverte && longue ? ' repliee' : ''}`}>
-      <div className="ligne-entre">
-        <div className="badges">
-          {a.important ? <span className="badge badge-or"><Star size={12} /> Important</span> : <span className="badge"><Megaphone size={12} /> Annonce</span>}
-        </div>
-        <span className="tres-petit muted">{relatif(a.publie_le)}</span>
-      </div>
-      <h4>{a.titre}</h4>
-      <p className="petit">{a.texte}</p>
-      <div className="ligne-entre mt8">
-        {a.auteur_nom ? <span className="tres-petit muted"><User size={12} style={{ verticalAlign: -2 }} /> {a.auteur_nom}</span> : <span />}
-        {longue && <button className="lien" onClick={() => setOuverte(!ouverte)}>{ouverte ? 'Réduire' : 'Lire la suite'}</button>}
-      </div>
     </article>
   );
 }

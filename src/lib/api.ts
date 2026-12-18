@@ -45,6 +45,7 @@ export interface NouveauProjet {
 }
 /** Affiche à l'enregistrement : nouvelle image, null pour la retirer, undefined pour ne rien changer */
 export type ChangementAffiche = File | null | undefined;
+export interface NouvelleAnnonce { id?: string; titre: string; texte: string; important: boolean; image?: string | null }
 export interface Referentiel {
   postes: Poste[];
   commissions: Commission[];
@@ -107,13 +108,14 @@ const versDecaissement = (d: Decaissement): Decaissement => ({
 /** Nom de fichier imprévisible pour une affiche (l'espace « affiches » est public) */
 const cheminAffiche = (dossier: string, f: File) => `${dossier}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${extension(f)}`;
 const urlAffiche = (chemin: string | null) => (chemin ? sb().storage.from('affiches').getPublicUrl(chemin).data.publicUrl : null);
-async function deposerAffiche(f: File, dossier: 'evenements' | 'projets' = 'evenements'): Promise<string> {
+async function deposerAffiche(f: File, dossier: 'evenements' | 'projets' | 'annonces' = 'evenements'): Promise<string> {
   const fichier = await compresserImage(f, QUALITE_AFFICHE);
   if (!/^image\/(jpeg|png|webp)$/.test(fichier.type)) throw new Error('Format non pris en charge : choisissez une image JPEG, PNG ou WebP.');
   const chemin = cheminAffiche(dossier, fichier);
   ok(await sb().storage.from('affiches').upload(chemin, fichier, { contentType: fichier.type, cacheControl: '31536000', upsert: false }));
   return chemin;
 }
+const versAnnonce = (a: Annonce): Annonce => ({ ...a, image: a.image ?? null, modifie_le: a.modifie_le ?? null, image_url: urlAffiche(a.image ?? null) });
 /** Retrait d'une ancienne affiche : un échec ne bloque pas l'action principale */
 async function retirerAffiche(chemin: string | null) {
   if (chemin) await sb().storage.from('affiches').remove([chemin]).catch(() => undefined);
@@ -218,7 +220,11 @@ const apiSupabase = {
   async annonces(limite?: number): Promise<Annonce[]> {
     let q = sb().from('annonces').select('*').order('publie_le', { ascending: false });
     if (limite) q = q.limit(limite);
-    return ok(await q) as Annonce[];
+    return (ok(await q) as Annonce[]).map(versAnnonce);
+  },
+  async annonce(id: string): Promise<Annonce | null> {
+    const a = ok(await sb().from('annonces').select('*').eq('id', id).maybeSingle()) as Annonce | null;
+    return a && versAnnonce(a);
   },
   async projets(): Promise<Projet[]> {
     const rows = ok(await sb().from('projets_bilan').select('*').order('a_la_une', { ascending: false }).order('created_at', { ascending: false })) as Projet[];
@@ -301,6 +307,15 @@ const apiSupabase = {
     ok(await sb().rpc('enregistrer_abonnement', { p_endpoint: a.endpoint, p_p256dh: a.p256dh, p_auth: a.auth }));
   },
   async retirerAbonnement(endpoint: string) { ok(await sb().rpc('retirer_abonnement', { p_endpoint: endpoint })); },
+  /** Met une notification d'essai dans la file, puis demande au serveur de l'envoyer tout de suite */
+  async notificationEssai(): Promise<number> {
+    const id = ok(await sb().rpc('notification_essai')) as number;
+    sb().functions.invoke('notifier', { body: {} }).catch(() => undefined);  // sinon la tâche programmée s'en charge
+    return id;
+  },
+  async resultatEssai(id: number): Promise<string | null> {
+    return ok(await sb().rpc('resultat_essai', { p_id: id })) as string | null;
+  },
   async reglagesNotifications(): Promise<ReglagesNotifications> {
     return ok(await sb().from('reglages_notifications').select('heure_envoi,veille_actif,hebdo_actif,hebdo_jour,hebdo_heure,retard_actif').eq('id', 1).single()) as ReglagesNotifications;
   },
@@ -309,11 +324,29 @@ const apiSupabase = {
   },
 
   /* ----- Bureau : publication ----- */
-  async publierAnnonce(a: { titre: string; texte: string; important: boolean }) {
-    const m = membreCourant();
-    ok(await sb().from('annonces').insert({ ...a, auteur_id: m.id, auteur_nom: `${m.prenom} ${m.nom}` }));
+  /** Publie (sans id) ou modifie une annonce ; image : fichier = nouvelle, null = retirée, absente = inchangée */
+  async enregistrerAnnonce(a: NouvelleAnnonce, image?: ChangementAffiche) {
+    const { id, image: ancienne = null, ...v } = a;
+    const nouvelle = image ? await deposerAffiche(image, 'annonces') : null;
+    const valeurs = image === undefined ? v : { ...v, image: nouvelle };
+    try {
+      if (id) {
+        const r = ok(await sb().from('annonces').update({ ...valeurs, modifie_le: new Date().toISOString() }).eq('id', id).select('id'));
+        if (!r?.length) throw new Error("Modification refusée : il faut le droit « Publication ».");
+      } else {
+        const m = membreCourant();
+        ok(await sb().from('annonces').insert({ ...valeurs, auteur_id: m.id, auteur_nom: `${m.prenom} ${m.nom}` }));
+      }
+    } catch (e) {
+      await retirerAffiche(nouvelle);
+      throw e;
+    }
+    if (image !== undefined) await retirerAffiche(ancienne);
   },
-  async supprimerAnnonce(id: string) { await supprimerLigne('annonces', id); },
+  async supprimerAnnonce(a: Pick<Annonce, 'id' | 'image'>) {
+    await supprimerLigne('annonces', a.id);
+    await retirerAffiche(a.image);
+  },
   async creerEvenement(e: NouvelEvenement, affiche: File | null = null) {
     const chemin = affiche ? await deposerAffiche(affiche) : null;
     const r = await sb().from('evenements').insert({ ...e, lieu: ouNull(e.lieu), affiche: chemin, position_le: e.latitude != null ? new Date().toISOString() : null });
@@ -658,8 +691,13 @@ const apiDemo: typeof apiSupabase = {
   },
   async annonces(limite?: number) {
     await pause();
-    const t = [...demo.annonces].sort((a, b) => b.publie_le.localeCompare(a.publie_le));
+    const t = [...demo.annonces].sort((a, b) => b.publie_le.localeCompare(a.publie_le)).map((a) => ({ ...a, image_url: a.image }));
     return limite ? t.slice(0, limite) : t;
+  },
+  async annonce(id) {
+    await pause();
+    const a = demo.annonces.find((x) => x.id === id);
+    return a ? { ...a, image_url: a.image } : null;
   },
   async projets() {
     await pause();
@@ -731,6 +769,8 @@ const apiDemo: typeof apiSupabase = {
   },
   async enregistrerAbonnement() { await pause(); },
   async retirerAbonnement() { await pause(); },
+  async notificationEssai() { await pause(); return 1; },
+  async resultatEssai() { await pause(); return '1 envoyée(s), 0 échec(s), 0 téléphone(s) retiré(s)'; },
   async reglagesNotifications() { await pause(); return { ...demo.reglagesNotifications }; },
   async enregistrerReglagesNotifications(r) {
     await pause();
@@ -742,12 +782,17 @@ const apiDemo: typeof apiSupabase = {
     const m = demo.membres.find((x) => x.id === membreCourant().id);
     if (m) m.telephone_visible = visible;
   },
-  async publierAnnonce(a) {
+  async enregistrerAnnonce(a, image) {
     await pause();
-    const m = membreCourant();
-    demo.annonces.push({ ...a, id: nouvelId(), auteur_nom: `${m.prenom} ${m.nom}`, publie_le: new Date().toISOString() });
+    const { id, image: ancienne = null, ...v } = a;
+    const chemin = image === undefined ? ancienne : image ? URL.createObjectURL(await compresserImage(image, QUALITE_AFFICHE)) : null;
+    if (id) Object.assign(demo.annonces.find((x) => x.id === id)!, v, { image: chemin, modifie_le: new Date().toISOString() });
+    else {
+      const m = membreCourant();
+      demo.annonces.push({ ...v, image: chemin, image_url: null, modifie_le: null, id: nouvelId(), auteur_nom: `${m.prenom} ${m.nom}`, publie_le: new Date().toISOString() });
+    }
   },
-  async supprimerAnnonce(id) { await pause(); demo.annonces.splice(demo.annonces.findIndex((a) => a.id === id), 1); },
+  async supprimerAnnonce(a) { await pause(); demo.annonces.splice(demo.annonces.findIndex((x) => x.id === a.id), 1); },
   async creerEvenement(e, affiche = null) {
     await pause();
     const chemin = affiche ? URL.createObjectURL(await compresserImage(affiche, QUALITE_AFFICHE)) : null;

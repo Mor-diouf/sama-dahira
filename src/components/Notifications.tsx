@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Bell, BellOff, BellRing, Share, X } from 'lucide-react';
-import { activerNotifications, desactiverNotifications, estIOS, etatNotifications, type EtatNotifications } from '../lib/notifications';
+import { Bell, BellOff, BellRing, CircleAlert, CircleCheck, Send, Share, X } from 'lucide-react';
+import {
+  activerNotifications, desactiverNotifications, estIOS, estNavigateurIntegre, etatNotifications, notificationEssai, notificationLocale,
+  type EtatNotifications,
+} from '../lib/notifications';
 import { useToast } from '../lib/hooks';
 
 const CLE_INVITATION = 'invitation-notifications-fermee';
@@ -15,13 +18,68 @@ function useEtat() {
 function useActivation(relire: () => Promise<void>) {
   const toast = useToast();
   const [enCours, setEnCours] = useState(false);
+  // L'erreur reste affichée (un toast disparaît trop vite pour être lu ou envoyé en capture)
+  const [erreur, setErreur] = useState<string | null>(null);
   async function activer() {
-    setEnCours(true);
+    setEnCours(true); setErreur(null);
     try { await activerNotifications(); toast('Notifications activées sur ce téléphone'); }
-    catch (e) { toast((e as Error).message, true); }
+    catch (e) { setErreur((e as Error).message || String(e)); }
     finally { setEnCours(false); await relire(); }
   }
-  return { activer, enCours };
+  return { activer, enCours, erreur };
+}
+
+/** Message d'erreur qui reste à l'écran */
+function MessageErreur({ texte }: { texte: string }) {
+  return (
+    <div className="ligne mt12" style={{ gap: 8, alignItems: 'flex-start', color: 'var(--terre-500)' }} role="alert">
+      <CircleAlert size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+      <span className="tres-petit" style={{ overflowWrap: 'anywhere' }}>{texte}</span>
+    </div>
+  );
+}
+
+/** Deux essais : afficher une notification sur ce téléphone, puis en recevoir une du serveur */
+function Essais() {
+  const [enCours, setEnCours] = useState<'local' | 'serveur' | null>(null);
+  const [resultat, setResultat] = useState<{ ok: boolean; texte: string } | null>(null);
+
+  async function essayer(type: 'local' | 'serveur') {
+    setEnCours(type); setResultat(null);
+    try {
+      if (type === 'local') {
+        await notificationLocale();
+        setResultat({ ok: true, texte: 'Une notification vient de s\'afficher. Pas vue ? Vérifiez que les notifications de Chrome (ou de l\'application) sont autorisées dans les réglages du téléphone, et que le mode « Ne pas déranger » est coupé.' });
+      } else {
+        const r = await notificationEssai();
+        const envoyee = /^[1-9]\d* envoyée/.test(r);
+        setResultat({
+          ok: envoyee,
+          texte: envoyee
+            ? `Serveur : ${r}. La notification arrive dans quelques secondes.`
+            : `Serveur : ${r}`,
+        });
+      }
+    } catch (e) {
+      setResultat({ ok: false, texte: (e as Error).message || String(e) });
+    } finally {
+      setEnCours(null);
+    }
+  }
+
+  return (
+    <>
+      <div className="ligne mt8" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn btn-clair btn-petit" onClick={() => essayer('local')} disabled={!!enCours}><Bell size={15} /> Essai sur ce téléphone</button>
+        <button className="btn btn-clair btn-petit" onClick={() => essayer('serveur')} disabled={!!enCours}>
+          <Send size={15} /> {enCours === 'serveur' ? 'Envoi…' : 'Essai depuis le serveur'}
+        </button>
+      </div>
+      {resultat && (resultat.ok
+        ? <div className="ligne mt8" style={{ gap: 8, alignItems: 'flex-start' }}><CircleCheck size={16} style={{ flexShrink: 0, marginTop: 2, color: 'var(--accent)' }} /><span className="tres-petit">{resultat.texte}</span></div>
+        : <MessageErreur texte={resultat.texte} />)}
+    </>
+  );
 }
 
 /** Étapes pour ajouter l'application à l'écran d'accueil de l'iPhone */
@@ -39,7 +97,7 @@ function AideIPhone() {
 export function CarteNotifications() {
   const toast = useToast();
   const { etat, relire } = useEtat();
-  const { activer, enCours } = useActivation(relire);
+  const { activer, enCours, erreur } = useActivation(relire);
   const [arret, setArret] = useState(false);
 
   async function desactiver() {
@@ -66,7 +124,13 @@ export function CarteNotifications() {
         </div>
       </div>
       {etat === 'inactif' && <button className="btn btn-bloc mt12" onClick={activer} disabled={enCours}><Bell size={17} /> Activer les notifications</button>}
-      {etat === 'actif' && <button className="btn btn-clair btn-bloc mt12" onClick={desactiver} disabled={arret}><BellOff size={17} /> Désactiver sur ce téléphone</button>}
+      {erreur && <MessageErreur texte={erreur} />}
+      {etat === 'actif' && (
+        <>
+          <Essais />
+          <button className="btn btn-clair btn-bloc mt12" onClick={desactiver} disabled={arret}><BellOff size={17} /> Désactiver sur ce téléphone</button>
+        </>
+      )}
       {etat === 'installer' && <AideIPhone />}
       {etat === 'refuse' && (
         <p className="tres-petit muted mt8">
@@ -75,7 +139,13 @@ export function CarteNotifications() {
             : 'Touchez le cadenas à gauche de l\'adresse du site (ou ⋮ › Paramètres › Notifications), autorisez ce site, puis rechargez la page.'}
         </p>
       )}
-      {etat === 'indisponible' && <p className="tres-petit muted mt8">Ouvrez l'application dans Chrome (Android) ou mettez à jour le téléphone.</p>}
+      {etat === 'indisponible' && (
+        <p className="tres-petit muted mt8">
+          {estNavigateurIntegre()
+            ? 'Vous avez ouvert le lien depuis WhatsApp, Facebook ou une autre application : touchez ⋮ › « Ouvrir dans Chrome », puis activez les notifications.'
+            : 'Ouvrez l\'application dans Google Chrome (Android) ou Safari (iPhone, application ajoutée à l\'écran d\'accueil), ou mettez à jour le téléphone.'}
+        </p>
+      )}
     </div>
   );
 }
@@ -83,7 +153,7 @@ export function CarteNotifications() {
 /** Invitation sur l'accueil, tant que les notifications ne sont pas activées (peut être fermée) */
 export function InvitationNotifications() {
   const { etat, relire } = useEtat();
-  const { activer, enCours } = useActivation(relire);
+  const { activer, enCours, erreur } = useActivation(relire);
   const [fermee, setFermee] = useState(() => { try { return localStorage.getItem(CLE_INVITATION) === '1'; } catch { return false; } });
 
   if (fermee || (etat !== 'inactif' && etat !== 'installer')) return null;
@@ -98,6 +168,7 @@ export function InvitationNotifications() {
         {etat === 'inactif'
           ? <button className="btn btn-petit mt8" onClick={activer} disabled={enCours}>Activer les notifications</button>
           : <AideIPhone />}
+        {erreur && <MessageErreur texte={erreur} />}
       </div>
       <button onClick={fermer} aria-label="Fermer" style={{ position: 'absolute', top: 8, right: 8, background: 'none', border: 0, color: 'inherit' }}><X size={16} /></button>
     </div>

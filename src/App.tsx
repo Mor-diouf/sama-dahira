@@ -8,6 +8,7 @@ import Connexion from './pages/Connexion';
 import Accueil from './pages/Accueil';
 import Membres from './pages/Membres';
 import Annonces from './pages/Annonces';
+import LireAnnonce from './pages/LireAnnonce';
 import Projets from './pages/Projets';
 import Calendrier from './pages/Calendrier';
 import Archives from './pages/Archives';
@@ -41,6 +42,7 @@ export default function App() {
           <Route index element={<Accueil />} />
           <Route path="membres" element={<Membres />} />
           <Route path="annonces" element={<Annonces />} />
+          <Route path="annonces/:id" element={<LireAnnonce />} />
           <Route path="projets" element={<Projets />} />
           <Route path="calendrier" element={<Calendrier />} />
           <Route path="archives" element={<Archives />} />

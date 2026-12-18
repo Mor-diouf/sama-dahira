@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Megaphone } from 'lucide-react';
 import { api } from '../lib/api';
 import { useDonnees } from '../lib/hooks';
-import { CarteAnnonce } from '../components/cartes';
+import { CarteAnnonceVisuelle, LigneAnnonce } from '../components/Annonces';
 import { EnTete, Erreur, Squelettes, Vide } from '../components/ui';
 
 export default function Annonces() {
   const { donnees, chargement, erreur, recharger } = useDonnees(() => api.annonces());
   const [filtre, setFiltre] = useState<'toutes' | 'importantes'>('toutes');
   const liste = (donnees ?? []).filter((a) => filtre === 'toutes' || a.important);
+  const [premiere, ...suivantes] = liste;
 
   return (
     <>
@@ -20,7 +21,14 @@ export default function Annonces() {
       <div className="pile mt16">
         {chargement ? <Squelettes n={3} hauteur={130} />
           : erreur ? <Erreur message={erreur} onReessayer={recharger} />
-          : liste.length ? liste.map((a) => <CarteAnnonce key={a.id} a={a} apercu />)
+          : premiere ? (
+            <>
+              {/* La plus récente en grand, les autres en liste */}
+              <CarteAnnonceVisuelle a={premiere} />
+              {suivantes.length > 0 && <div className="section-titre" style={{ marginTop: 10, marginBottom: 0 }}><h3>Précédentes</h3></div>}
+              {suivantes.map((a) => <LigneAnnonce key={a.id} a={a} />)}
+            </>
+          )
           : <Vide icone={Megaphone} titre="Aucune annonce" texte="Les nouvelles du Dahira apparaîtront ici." />}
       </div>
     </>

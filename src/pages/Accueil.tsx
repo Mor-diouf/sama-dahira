@@ -9,7 +9,8 @@ import { useDonnees } from '../lib/hooks';
 import { fcfa } from '../lib/format';
 import { statutBon } from '../lib/types';
 import { DAHIRA } from '../config';
-import { CarteAnnonce, CarteEvenement, CarteProjet } from '../components/cartes';
+import { CarteEvenement, CarteProjet } from '../components/cartes';
+import { CarrouselAnnonces } from '../components/Annonces';
 import { Feuille, Squelettes, Vide } from '../components/ui';
 import { BoutonItineraire, FicheLieu } from '../components/Lieu';
 import { InvitationNotifications } from '../components/Notifications';
@@ -32,7 +33,7 @@ export default function Accueil() {
   const [aPositionner, setAPositionner] = useState<Evenement | null>(null);
   const { donnees, chargement, recharger } = useDonnees(async () => {
     const [evenements, annonces, projets, bons] = await Promise.all([
-      api.evenements(), api.annonces(2), api.projets(), api.decaissements(true).catch(() => []),
+      api.evenements(), api.annonces(6), api.projets(), api.decaissements(true).catch(() => []),
     ]);
     return {
       // Dahira que j'organise, dont la position n'est pas encore partagée
@@ -91,6 +92,13 @@ export default function Accueil() {
       )}
 
       <section className="section">
+        <div className="section-titre"><h3>Annonces</h3><Link to="/annonces">Tout voir</Link></div>
+        {chargement ? <Squelettes n={1} hauteur={300} /> : donnees?.annonces.length ? (
+          <CarrouselAnnonces annonces={donnees.annonces} />
+        ) : <div className="carte"><Vide icone={Megaphone} titre="Aucune annonce" /></div>}
+      </section>
+
+      <section className="section">
         <div className="section-titre"><h3>Prochaines dates</h3><Link to="/calendrier">Calendrier</Link></div>
         {chargement ? <Squelettes n={2} /> : donnees?.prochains.length ? (
           <div className="pile">{donnees.prochains.map((e) => <Link key={e.id} to="/calendrier" className="carte-cliquable"><CarteEvenement e={e} /></Link>)}</div>
@@ -105,12 +113,6 @@ export default function Accueil() {
         </section>
       )}
 
-      <section className="section">
-        <div className="section-titre"><h3>Dernières annonces</h3><Link to="/annonces">Tout voir</Link></div>
-        {chargement ? <Squelettes n={2} hauteur={120} /> : donnees?.annonces.length ? (
-          <div className="pile">{donnees.annonces.map((a) => <CarteAnnonce key={a.id} a={a} apercu />)}</div>
-        ) : <div className="carte"><Vide icone={Megaphone} titre="Aucune annonce" /></div>}
-      </section>
 
       <div className="ornement" aria-hidden="true">✦</div>
       <p className="pied">Que la paix soit sur le Dahira</p>

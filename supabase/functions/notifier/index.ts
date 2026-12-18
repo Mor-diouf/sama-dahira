@@ -125,9 +125,12 @@ async function nomLieu(admin: SupabaseClient, e: { lieu: string | null; lieu_id:
 async function composer(admin: SupabaseClient, n: Notif): Promise<Message | null> {
   switch (n.type) {
     case 'annonce': {
-      const { data: a } = await admin.from('annonces').select('titre,texte,important').eq('id', n.ref).maybeSingle();
+      const { data: a } = await admin.from('annonces').select('titre,texte,important,image').eq('id', n.ref).maybeSingle();
       if (!a) return null;
-      return { titre: a.important ? `📢 ${a.titre}` : a.titre, texte: court(a.texte, 180), url: '/annonces', tag: `annonce-${n.ref}` };
+      return {
+        titre: a.important ? `📢 ${a.titre}` : a.titre, texte: court(a.texte, 180),
+        url: `/annonces/${n.ref}`, image: urlAffiche(a.image), tag: `annonce-${n.ref}`,
+      };
     }
     case 'evenement':
     case 'veille': {
@@ -179,6 +182,8 @@ async function composer(admin: SupabaseClient, n: Notif): Promise<Message | null
         url: '/calendrier', tag: `evenement-${n.ref}`,
       };
     }
+    case 'essai':
+      return { titre: 'Notifications du Dahira', texte: 'Ça marche ! Ce téléphone reçoit bien les notifications.', url: '/plus', tag: 'essai' };
     case 'retard':
       return {
         titre: 'Rappel de cotisation',
@@ -239,7 +244,11 @@ async function pousser(a: Abonnement, m: Message): Promise<boolean> {
   });
   await r.body?.cancel();
   if (r.status === 404 || r.status === 410) return false;
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) {
+    // 403 : la clé VAPID_PUBLIC_KEY du serveur n'est pas celle avec laquelle le téléphone s'est abonné
+    const motif = r.status === 403 ? 'clé VAPID différente de celle de l\'application' : r.status === 413 ? 'message trop long' : '';
+    throw new Error(`HTTP ${r.status}${motif ? ` : ${motif}` : ''}`);
+  }
   return true;
 }
 
@@ -247,21 +256,33 @@ async function pousser(a: Abonnement, m: Message): Promise<boolean> {
 async function envoyerA(admin: SupabaseClient, abonnements: Abonnement[], m: Message) {
   let ok = 0, echecs = 0;
   const perimes: string[] = [];
+  const raisons = new Set<string>();
   for (let i = 0; i < abonnements.length; i += 25) {
     await Promise.all(abonnements.slice(i, i + 25).map(async (a) => {
       try {
         if (await pousser(a, m)) ok++; else perimes.push(a.id);
       } catch (e) {
         echecs++;
+        raisons.add((e as Error).message);
         console.error('Envoi impossible', a.endpoint.slice(0, 60), (e as Error).message);
       }
     }));
   }
   if (perimes.length) await admin.from('abonnements_push').delete().in('id', perimes);
-  return `${ok} envoyée(s), ${echecs} échec(s), ${perimes.length} téléphone(s) retiré(s)`;
+  const pourquoi = raisons.size ? ` (${[...raisons].slice(0, 2).join(' ; ')})` : '';
+  return `${ok} envoyée(s), ${echecs} échec(s)${pourquoi}, ${perimes.length} téléphone(s) retiré(s)`;
 }
 
+// L'application peut demander l'envoi immédiat (notification d'essai) : la fonction n'accepte aucune instruction,
+// elle vide seulement la file, donc l'ouvrir à tous les sites est sans risque.
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+};
+
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST' && req.method !== 'GET') return new Response('Méthode non autorisée', { status: 405 });
   if (!VAPID_PUBLIC || !VAPID_PRIVATE) return new Response('Secrets VAPID_PUBLIC_KEY et VAPID_PRIVATE_KEY manquants', { status: 500 });
 
@@ -284,9 +305,9 @@ Deno.serve(async (req) => {
       await admin.rpc('noter_notification', { p_id: n.id, p_resultat: resultat });
       bilan.push(`${n.type} : ${resultat}`);
     }
-    return new Response(JSON.stringify({ traitees: bilan.length, bilan }), { headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ traitees: bilan.length, bilan }), { headers: { ...CORS, 'Content-Type': 'application/json' } });
   } catch (e) {
     console.error(e);
-    return new Response(JSON.stringify({ erreur: (e as Error).message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ erreur: (e as Error).message }), { status: 500, headers: { ...CORS, 'Content-Type': 'application/json' } });
   }
 });

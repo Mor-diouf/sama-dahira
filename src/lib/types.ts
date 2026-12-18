@@ -120,6 +120,10 @@ export interface Annonce {
   important: boolean;
   auteur_nom: string | null;
   publie_le: string;
+  /** Chemin de l'image dans l'espace « affiches », et son adresse publique */
+  image: string | null;
+  image_url: string | null;
+  modifie_le: string | null;
 }
 
 export interface Projet {

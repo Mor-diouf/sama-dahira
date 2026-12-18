@@ -25,7 +25,9 @@ Sans accès Supabase, l'application démarre en **mode démonstration** avec des
    puis `supabase/migrations/007_affiches_projets.sql` (affiches des projets),
    puis `supabase/migrations/008_notifications.sql` (notifications ; voir la section « Notifications » plus bas),
    puis `supabase/migrations/009_documents_fichiers.sql` (documents et archives lus dans l'application),
-   puis `supabase/migrations/010_organisateur_position.sql` (Dahira chez un membre, qui partage sa position exacte).
+   puis `supabase/migrations/010_organisateur_position.sql` (Dahira chez un membre, qui partage sa position exacte),
+   puis `supabase/migrations/011_annonces_images.sql` (image des annonces, modification des annonces),
+   puis `supabase/migrations/012_notification_essai.sql` (bouton « notification d'essai » dans Plus › Notifications).
 3. Facultatif : exécutez `supabase/seed.sql` après avoir remplacé les numéros par ceux des comptes officiels.
 4. Dans **Authentication > Sign In / Providers**, désactivez « Allow new users to sign up ». Seul le bureau crée les comptes.
 5. Copiez `.env.example` en `.env.local` et collez l'URL du projet, la clé `anon` et la clé `service_role` (Project Settings > API).
@@ -111,6 +113,10 @@ Mise en place, une seule fois :
 4. Exécutez `supabase/cron_notifications.sql` après y avoir remplacé `VOTRE-PROJET`.
 
 Après une mise à jour de `supabase/functions/notifier/index.ts`, recollez son contenu dans la fonction **notifier** et redéployez-la.
+
+En cas de problème, **Plus › Notifications** affiche la raison exacte de l'échec, et deux essais : « Essai sur ce téléphone »
+(affichage seul) et « Essai depuis le serveur » (toute la chaîne, avec le compte rendu de l'envoi : un « HTTP 403 » signale
+une clé `VAPID_PUBLIC_KEY` différente de celle de `src/config.ts`).
 
 Les notifications ne fonctionnent pas avec `npm run dev` (pas de service worker) : testez sur le site en ligne.
 
