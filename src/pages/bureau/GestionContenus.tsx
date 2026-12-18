@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { Archive, FilePlus2, Save, Trash2 } from 'lucide-react';
-import { api } from '../../lib/api';
+import { Link } from 'react-router-dom';
+import { Archive, FilePlus2, Save, Trash2, Upload } from 'lucide-react';
+import { api, type NouveauDocument, type NouvelleArchive } from '../../lib/api';
 import { useAction, useDonnees } from '../../lib/hooks';
 import { aujourdhuiISO, telephoneLisible } from '../../lib/format';
 import { LIBELLE_TYPE_DOC, type InfoCotisation, type TypeDocument } from '../../lib/types';
 import { Erreur, Squelettes } from '../../components/ui';
+import { BoutonFichier } from '../../components/Affiche';
 
 /** Documents et archives */
 export default function GestionContenus() {
@@ -14,20 +16,26 @@ export default function GestionContenus() {
   });
   const { executer, enCours } = useAction();
 
-  const [doc, setDoc] = useState({ titre: '', type: 'compte_rendu' as TypeDocument, lien: '', date_doc: aujourdhuiISO() });
-  const [arch, setArch] = useState({ titre: '', annee: new Date().getFullYear(), resume: '', lien_photos: '', lien_compte_rendu: '' });
+  const [doc, setDoc] = useState<NouveauDocument>({ titre: '', type: 'compte_rendu', lien: '', date_doc: aujourdhuiISO() });
+  const [source, setSource] = useState<'fichier' | 'lien'>('fichier');
+  const [fichierDoc, setFichierDoc] = useState<File | null>(null);
+  const [arch, setArch] = useState<NouvelleArchive>({ titre: '', annee: new Date().getFullYear(), resume: '', lien_photos: '', lien_compte_rendu: '' });
+  const [fichiersArch, setFichiersArch] = useState<File[]>([]);
 
   async function ajouterDoc(e: FormEvent) {
     e.preventDefault();
-    if (await executer(() => api.ajouterDocument(doc), 'Document ajouté')) { setDoc({ ...doc, titre: '', lien: '' }); recharger(); }
+    if (source === 'fichier' && !fichierDoc) return;
+    const ok = await executer(() => api.ajouterDocument(doc, source === 'fichier' ? fichierDoc : null), 'Document ajouté');
+    if (ok) { setDoc({ ...doc, titre: '', lien: '' }); setFichierDoc(null); recharger(); }
   }
   async function ajouterArchive(e: FormEvent) {
     e.preventDefault();
-    const a = { ...arch, lien_photos: arch.lien_photos || null, lien_compte_rendu: arch.lien_compte_rendu || null };
-    if (await executer(() => api.ajouterArchive(a), 'Archive ajoutée')) { setArch({ ...arch, titre: '', resume: '', lien_photos: '', lien_compte_rendu: '' }); recharger(); }
+    const a = { ...arch, lien_photos: arch.lien_photos?.trim() || null, lien_compte_rendu: arch.lien_compte_rendu?.trim() || null };
+    const ok = await executer(() => api.ajouterArchive(a, fichiersArch), 'Archive ajoutée');
+    if (ok) { setArch({ ...arch, titre: '', resume: '', lien_photos: '', lien_compte_rendu: '' }); setFichiersArch([]); recharger(); }
   }
   async function retirer(action: () => Promise<void>) {
-    if (confirm('Supprimer cet élément ?') && await executer(action, 'Supprimé')) recharger();
+    if (confirm('Supprimer cet élément ? Ses fichiers seront effacés.') && await executer(action, 'Supprimé')) recharger();
   }
 
   if (chargement) return <Squelettes n={3} />;
@@ -47,14 +55,32 @@ export default function GestionContenus() {
           </label>
           <label className="champ"><span>Date</span><input className="input" type="date" value={doc.date_doc} onChange={(e) => setDoc({ ...doc, date_doc: e.target.value })} /></label>
         </div>
-        <label className="champ"><span>Lien (Google Drive, PDF…)</span><input className="input" type="url" placeholder="https://" value={doc.lien} onChange={(e) => setDoc({ ...doc, lien: e.target.value })} required /></label>
-        <button className="btn btn-bloc" disabled={enCours}><FilePlus2 size={17} /> Ajouter</button>
+        <div className="segments" style={{ marginBottom: 12 }}>
+          <button type="button" className={source === 'fichier' ? 'actif' : ''} onClick={() => setSource('fichier')}>Fichier (PDF, photo)</button>
+          <button type="button" className={source === 'lien' ? 'actif' : ''} onClick={() => setSource('lien')}>Lien Google Drive</button>
+        </div>
+        {source === 'fichier' ? (
+          <div className="champ">
+            <BoutonFichier className="btn btn-clair btn-bloc" accept="application/pdf,image/*" onChoisir={setFichierDoc}>
+              <Upload size={16} /> {fichierDoc ? 'Choisir un autre fichier' : 'Choisir le fichier'}
+            </BoutonFichier>
+            {fichierDoc && <p className="tres-petit muted mt8">{fichierDoc.name} · {(fichierDoc.size / 1048576).toFixed(1).replace('.', ',')} Mo</p>}
+            <p className="tres-petit muted mt8">Les membres le liront directement dans l'application (20 Mo au plus).</p>
+          </div>
+        ) : (
+          <label className="champ">
+            <span>Lien</span>
+            <input className="input" type="url" placeholder="https://drive.google.com/…" value={doc.lien} onChange={(e) => setDoc({ ...doc, lien: e.target.value })} required />
+            <span className="tres-petit muted" style={{ fontWeight: 400 }}>Dans Google Drive, partagez le fichier en « Tous les utilisateurs qui ont le lien » pour qu'il s'affiche dans l'application.</span>
+          </label>
+        )}
+        <button className="btn btn-bloc" disabled={enCours || (source === 'fichier' && !fichierDoc)}><FilePlus2 size={17} /> {enCours ? 'Envoi en cours…' : 'Ajouter'}</button>
       </form>
       <div className="menu-liste mt12">
         {donnees!.documents.map((d) => (
           <div key={d.id} className="ligne" style={{ padding: '10px 14px', borderBottom: '1px solid var(--bordure)' }}>
-            <span className="flex1 tronque petit gras">{d.titre}</span>
-            <button className="btn btn-danger btn-petit" onClick={() => retirer(() => api.supprimerDocument(d.id))} aria-label="Supprimer"><Trash2 size={15} /></button>
+            <Link to={`/documents/${d.id}`} className="flex1 tronque petit gras" style={{ padding: 0, border: 0 }}>{d.titre}</Link>
+            <button className="btn btn-danger btn-petit" onClick={() => retirer(() => api.supprimerDocument(d))} aria-label={`Supprimer ${d.titre}`}><Trash2 size={15} /></button>
           </div>
         ))}
       </div>
@@ -66,19 +92,36 @@ export default function GestionContenus() {
           <label className="champ"><span>Année</span><input className="input" type="number" value={arch.annee} onChange={(e) => setArch({ ...arch, annee: Number(e.target.value) })} required /></label>
         </div>
         <label className="champ"><span>Résumé</span><textarea className="textarea" style={{ minHeight: 70 }} value={arch.resume} onChange={(e) => setArch({ ...arch, resume: e.target.value })} /></label>
-        <label className="champ"><span>Lien du dossier photos</span><input className="input" type="url" placeholder="https://drive.google.com/…" value={arch.lien_photos} onChange={(e) => setArch({ ...arch, lien_photos: e.target.value })} /></label>
-        <label className="champ"><span>Lien du compte rendu</span><input className="input" type="url" placeholder="https://" value={arch.lien_compte_rendu} onChange={(e) => setArch({ ...arch, lien_compte_rendu: e.target.value })} /></label>
-        <button className="btn btn-bloc" disabled={enCours}><Archive size={17} /> Ajouter</button>
+        <div className="champ">
+          <span>Photos et comptes rendus (PDF)</span>
+          <BoutonFichier className="btn btn-clair btn-bloc" accept="image/*,application/pdf" onPlusieurs={(l) => setFichiersArch([...fichiersArch, ...l])}>
+            <Upload size={16} /> Choisir des photos ou des PDF
+          </BoutonFichier>
+          {!!fichiersArch.length && (
+            <p className="tres-petit muted mt8">
+              {fichiersArch.length} fichier{fichiersArch.length > 1 ? 's' : ''} choisi{fichiersArch.length > 1 ? 's' : ''} ·{' '}
+              <button type="button" className="lien-texte" onClick={() => setFichiersArch([])}>tout retirer</button>
+            </p>
+          )}
+        </div>
+        <details style={{ marginBottom: 12 }}>
+          <summary className="tres-petit muted">Ou des liens Google Drive</summary>
+          <label className="champ mt8"><span>Lien du dossier photos</span><input className="input" type="url" placeholder="https://drive.google.com/…" value={arch.lien_photos ?? ''} onChange={(e) => setArch({ ...arch, lien_photos: e.target.value })} /></label>
+          <label className="champ"><span>Lien du compte rendu</span><input className="input" type="url" placeholder="https://" value={arch.lien_compte_rendu ?? ''} onChange={(e) => setArch({ ...arch, lien_compte_rendu: e.target.value })} /></label>
+        </details>
+        <button className="btn btn-bloc" disabled={enCours}><Archive size={17} /> {enCours ? 'Envoi en cours…' : 'Ajouter'}</button>
       </form>
       <div className="menu-liste mt12">
         {donnees!.archives.map((a) => (
           <div key={a.id} className="ligne" style={{ padding: '10px 14px', borderBottom: '1px solid var(--bordure)' }}>
-            <span className="flex1 tronque petit gras">{a.annee} · {a.titre}</span>
-            <button className="btn btn-danger btn-petit" onClick={() => retirer(() => api.supprimerArchive(a.id))} aria-label="Supprimer"><Trash2 size={15} /></button>
+            <Link to={`/archives/${a.id}`} className="flex1 tronque petit" style={{ padding: 0, border: 0 }}>
+              <b>{a.annee} · {a.titre}</b>{a.fichiers.length ? <span className="muted"> · {a.fichiers.length} fichier{a.fichiers.length > 1 ? 's' : ''}</span> : null}
+            </Link>
+            <button className="btn btn-danger btn-petit" onClick={() => retirer(() => api.supprimerArchive(a))} aria-label={`Supprimer ${a.titre}`}><Trash2 size={15} /></button>
           </div>
         ))}
       </div>
-
+      <p className="tres-petit muted mt8">Touchez une archive pour y ajouter ou retirer des photos (bouton « Gérer »).</p>
     </>
   );
 }

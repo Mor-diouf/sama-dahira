@@ -165,6 +165,18 @@ export interface Archive {
   resume: string | null;
   lien_photos: string | null;
   lien_compte_rendu: string | null;
+  /** Photos et comptes rendus envoyés dans l'application */
+  fichiers: FichierArchive[];
+}
+
+export interface FichierArchive {
+  id: string;
+  archive_id: string;
+  chemin: string;
+  nom: string | null;
+  type_fichier: string;
+  taille: number | null;
+  ordre: number;
 }
 
 export interface Cotisation {
@@ -227,9 +239,17 @@ export interface DocumentDahira {
   id: string;
   titre: string;
   type: TypeDocument;
-  lien: string;
+  /** Lien externe (Google Drive…), ou null si le document est un fichier de l'application */
+  lien: string | null;
+  /** Fichier dans l'espace « documents » (PDF ou image) */
+  chemin: string | null;
+  type_fichier: string | null;
+  taille: number | null;
   date_doc: string | null;
 }
+
+export const estImage = (type: string | null | undefined) => !!type && type.startsWith('image/');
+export const estPdf = (type: string | null | undefined) => type === 'application/pdf';
 
 export const LIBELLE_TYPE_EVT: Record<TypeEvenement, string> = {
   reunion: 'Réunion',

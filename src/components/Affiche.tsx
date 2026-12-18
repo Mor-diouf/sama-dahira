@@ -65,18 +65,27 @@ export function VisionneuseAffiche({ url, titre, ouvert, onFermer }: { url: stri
   );
 }
 
-/** Bouton qui ouvre la galerie du téléphone et renvoie l'image choisie */
-export function BoutonFichier({ onChoisir, className, disabled, children }: { onChoisir: (f: File) => void; className: string; disabled?: boolean; children: ReactNode }) {
+/**
+ * Bouton qui ouvre la galerie (ou les fichiers) du téléphone.
+ * Par défaut une image ; `accept` et `plusieurs` permettent des PDF et un choix multiple.
+ */
+export function BoutonFichier({ onChoisir, onPlusieurs, accept = 'image/*', className, disabled, children }: {
+  onChoisir?: (f: File) => void; onPlusieurs?: (f: File[]) => void; accept?: string; className: string; disabled?: boolean; children: ReactNode;
+}) {
   const toast = useToast();
   const champ = useRef<HTMLInputElement>(null);
+  const pdf = accept.includes('pdf');
+  const accepte = (f: File) => f.type.startsWith('image/') || (pdf && (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')));
   return (
     <>
-      <input ref={champ} type="file" accept="image/*" hidden onChange={(e) => {
-        const f = e.target.files?.[0];
+      <input ref={champ} type="file" accept={accept} multiple={!!onPlusieurs} hidden onChange={(e) => {
+        const tous = [...(e.target.files ?? [])];
         e.target.value = '';
-        if (!f) return;
-        if (!f.type.startsWith('image/')) return toast('Choisissez une image (photo ou capture de l\'affiche).', true);
-        onChoisir(f);
+        if (!tous.length) return;
+        const bons = tous.filter(accepte);
+        if (bons.length < tous.length) toast(pdf ? 'Seuls les PDF et les photos sont acceptés.' : 'Choisissez une image (photo ou capture de l\'affiche).', true);
+        if (!bons.length) return;
+        if (onPlusieurs) onPlusieurs(bons); else onChoisir?.(bons[0]);
       }} />
       <button type="button" className={className} disabled={disabled} onClick={() => champ.current?.click()}>{children}</button>
     </>

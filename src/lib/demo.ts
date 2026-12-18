@@ -142,13 +142,13 @@ for (const e of evenements.filter((x) => x.type === 'reunion' || x.type === 'sor
 }
 
 export const archives: Archive[] = [
-  { id: 'r1', titre: 'Set Setal de la mosquée', annee: new Date().getFullYear(), resume: '65 membres mobilisés pour le nettoyage et la peinture de la mosquée du quartier.', lien_photos: 'https://drive.google.com', lien_compte_rendu: null },
-  { id: 'r2', titre: 'Grand Magal de Touba', annee: new Date().getFullYear(), resume: 'Contribution du Dahira remise au comité d\'organisation.', lien_photos: 'https://drive.google.com', lien_compte_rendu: 'https://drive.google.com' },
+  { id: 'r1', titre: 'Set Setal de la mosquée', annee: new Date().getFullYear(), resume: '65 membres mobilisés pour le nettoyage et la peinture de la mosquée du quartier.', lien_photos: 'https://drive.google.com', lien_compte_rendu: null, fichiers: [] },
+  { id: 'r2', titre: 'Grand Magal de Touba', annee: new Date().getFullYear(), resume: 'Contribution du Dahira remise au comité d\'organisation.', lien_photos: 'https://drive.google.com', lien_compte_rendu: 'https://drive.google.com', fichiers: [] },
 ];
 
 export const documents: DocumentDahira[] = [
-  { id: 'd1', titre: 'Règlement intérieur du Dahira', type: 'reglement', lien: 'https://drive.google.com', date_doc: jourISO(-400) },
-  { id: 'd2', titre: 'Compte rendu : réunion du bureau', type: 'compte_rendu', lien: 'https://drive.google.com', date_doc: jourISO(-56) },
+  { id: 'd1', titre: 'Règlement intérieur du Dahira', type: 'reglement', lien: 'https://drive.google.com', chemin: null, type_fichier: null, taille: null, date_doc: jourISO(-400) },
+  { id: 'd2', titre: 'Compte rendu : réunion du bureau', type: 'compte_rendu', lien: 'https://drive.google.com', chemin: null, type_fichier: null, taille: null, date_doc: jourISO(-56) },
 ];
 
 export const infosCotisation: InfoCotisation[] = [

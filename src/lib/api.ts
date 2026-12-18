@@ -1,7 +1,7 @@
 import { supabase, MODE_DEMO } from './supabase';
 import * as demo from './demo';
 import type {
-  Annonce, Archive, Categorie, Commission, Cotisation, Decaissement, DocumentDahira, DocumentVerifie, Evenement, FicheMembreSaisie,
+  Annonce, Archive, Categorie, FichierArchive, Commission, Cotisation, Decaissement, DocumentDahira, DocumentVerifie, Evenement, FicheMembreSaisie,
   HistoriquePoste, InfoCotisation, LigneJournal, Lieu, Membre, MembreGestion, Moi, PieceJustificative, Poste, Projet, Recu, ReglagesNotifications, Situation,
   SoldeCaisse, StatutCotisation, TypeCotisation, TypeDocument, TypeEvenement,
 } from './types';
@@ -30,6 +30,8 @@ export interface PaiementRecu {
   note: string | null;
 }
 export interface NouvelEvenement { titre: string; type: TypeEvenement; debut: string; lieu: string; lieu_id: string | null; description: string }
+export interface NouveauDocument { titre: string; type: TypeDocument; lien: string; date_doc: string }
+export interface NouvelleArchive { titre: string; annee: number; resume: string; lien_photos: string | null; lien_compte_rendu: string | null }
 export type SaisieLieu = Omit<Lieu, 'id'> & { id?: string };
 export type SaisieNumero = { id?: string; numero: string; operateur: string; titulaire: string; lien_paiement: string | null };
 export interface NouveauProjet {
@@ -112,6 +114,29 @@ async function deposerAffiche(f: File, dossier: 'evenements' | 'projets' = 'even
 /** Retrait d'une ancienne affiche : un échec ne bloque pas l'action principale */
 async function retirerAffiche(chemin: string | null) {
   if (chemin) await sb().storage.from('affiches').remove([chemin]).catch(() => undefined);
+}
+/** Fichiers des documents et archives (espace privé « documents ») */
+const TAILLE_MAX_DOCUMENT = 20 * 1024 * 1024;
+async function deposerDocument(dossier: string, f: File): Promise<{ chemin: string; type_fichier: string; taille: number; nom: string }> {
+  const fichier = await compresserImage(f);
+  if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(fichier.type)) throw new Error(`« ${f.name} » : choisissez un PDF ou une photo (JPEG, PNG, WebP).`);
+  if (fichier.size > TAILLE_MAX_DOCUMENT) throw new Error(`« ${f.name} » dépasse 20 Mo.`);
+  const ext = fichier.type === 'application/pdf' ? 'pdf' : extension(fichier);
+  const chemin = `${dossier}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+  ok(await sb().storage.from('documents').upload(chemin, fichier, { contentType: fichier.type, upsert: false }));
+  return { chemin, type_fichier: fichier.type, taille: fichier.size, nom: f.name };
+}
+async function retirerDocuments(chemins: (string | null)[]) {
+  const l = chemins.filter((c): c is string => !!c);
+  if (l.length) await sb().storage.from('documents').remove(l).catch(() => undefined);
+}
+/**
+ * Suppression vérifiée : sans le droit nécessaire, Supabase ne supprime rien mais ne signale aucune erreur.
+ * On demande la ligne supprimée en retour pour le savoir.
+ */
+async function supprimerLigne(table: string, id: string) {
+  const r = ok(await sb().from(table).delete().eq('id', id).select('id')) as { id: string }[];
+  if (!r.length) throw new Error("Suppression refusée : votre poste n'a pas le droit « Publication », ou l'élément a déjà été supprimé.");
 }
 const ouNull = (s: string | null | undefined) => (s && s.trim() ? s.trim() : null);
 
@@ -222,10 +247,18 @@ const apiSupabase = {
     return rows.map((x) => ({ nom: x.membre ? `${x.membre.prenom} ${x.membre.nom}` : 'Membre', reponse: x.reponse })).sort((a, b) => a.nom.localeCompare(b.nom));
   },
   async archives(): Promise<Archive[]> {
-    return ok(await sb().from('archives').select('*').order('annee', { ascending: false }).order('created_at', { ascending: false })) as Archive[];
+    const rows = ok(await sb().from('archives').select('*, fichiers:archives_fichiers(id,archive_id,chemin,nom,type_fichier,taille,ordre)')
+      .order('annee', { ascending: false }).order('created_at', { ascending: false })) as Archive[];
+    return rows.map((a) => ({ ...a, fichiers: [...(a.fichiers ?? [])].sort((x, y) => x.ordre - y.ordre) }));
   },
   async documents(): Promise<DocumentDahira[]> {
     return ok(await sb().from('documents').select('*').order('date_doc', { ascending: false, nullsFirst: false })) as DocumentDahira[];
+  },
+  /** Adresses temporaires (1 heure) pour lire des fichiers privés */
+  async liensFichiers(chemins: string[]): Promise<Record<string, string>> {
+    if (!chemins.length) return {};
+    const r = ok(await sb().storage.from('documents').createSignedUrls(chemins, 3600)) as { path: string | null; signedUrl: string }[];
+    return Object.fromEntries(r.filter((x) => x.path && x.signedUrl).map((x) => [x.path!, x.signedUrl]));
   },
   async infosCotisation(): Promise<InfoCotisation[]> {
     return ok(await sb().from('infos_cotisation').select('id,numero,operateur,titulaire,lien_paiement').eq('actif', true).order('ordre')) as InfoCotisation[];
@@ -277,7 +310,7 @@ const apiSupabase = {
     const m = membreCourant();
     ok(await sb().from('annonces').insert({ ...a, auteur_id: m.id, auteur_nom: `${m.prenom} ${m.nom}` }));
   },
-  async supprimerAnnonce(id: string) { ok(await sb().from('annonces').delete().eq('id', id)); },
+  async supprimerAnnonce(id: string) { await supprimerLigne('annonces', id); },
   async creerEvenement(e: NouvelEvenement, affiche: File | null = null) {
     const chemin = affiche ? await deposerAffiche(affiche) : null;
     const r = await sb().from('evenements').insert({ ...e, lieu: ouNull(e.lieu), affiche: chemin });
@@ -292,7 +325,7 @@ const apiSupabase = {
     await retirerAffiche(e.affiche);
   },
   async supprimerEvenement(e: Pick<Evenement, 'id' | 'affiche'>) {
-    ok(await sb().from('evenements').delete().eq('id', e.id));
+    await supprimerLigne('evenements', e.id);
     await retirerAffiche(e.affiche);
   },
   async enregistrerProjet(p: NouveauProjet, affiche?: ChangementAffiche) {
@@ -310,13 +343,44 @@ const apiSupabase = {
     if (affiche !== undefined) await retirerAffiche(ancienne);
   },
   async supprimerProjet(p: Pick<Projet, 'id' | 'affiche'>) {
-    ok(await sb().from('projets').delete().eq('id', p.id));
+    await supprimerLigne('projets', p.id);
     await retirerAffiche(p.affiche);
   },
-  async ajouterDocument(d: { titre: string; type: TypeDocument; lien: string; date_doc: string }) { ok(await sb().from('documents').insert(d)); },
-  async supprimerDocument(id: string) { ok(await sb().from('documents').delete().eq('id', id)); },
-  async ajouterArchive(a: { titre: string; annee: number; resume: string; lien_photos: string | null; lien_compte_rendu: string | null }) { ok(await sb().from('archives').insert(a)); },
-  async supprimerArchive(id: string) { ok(await sb().from('archives').delete().eq('id', id)); },
+  /** Document : un fichier envoyé (PDF, photo) ou un lien */
+  async ajouterDocument(d: NouveauDocument, fichier: File | null) {
+    const f = fichier ? await deposerDocument('docs', fichier) : null;
+    const r = await sb().from('documents').insert({
+      titre: d.titre.trim(), type: d.type, date_doc: d.date_doc || null,
+      lien: f ? null : ouNull(d.lien), chemin: f?.chemin ?? null, type_fichier: f?.type_fichier ?? null, taille: f?.taille ?? null,
+    });
+    if (r.error) await retirerDocuments([f?.chemin ?? null]);
+    ok(r);
+  },
+  async supprimerDocument(d: Pick<DocumentDahira, 'id' | 'chemin'>) {
+    await supprimerLigne('documents', d.id);
+    await retirerDocuments([d.chemin]);
+  },
+  async ajouterArchive(a: NouvelleArchive, fichiers: File[] = []): Promise<string> {
+    const { id } = ok(await sb().from('archives').insert({ ...a, resume: ouNull(a.resume) }).select('id').single()) as { id: string };
+    if (fichiers.length) await this.ajouterFichiersArchive(id, fichiers, 0);
+    return id;
+  },
+  /** Ajoute des photos ou des PDF à une archive, à la suite des fichiers existants */
+  async ajouterFichiersArchive(archiveId: string, fichiers: File[], ordreDepart: number) {
+    for (const [i, f] of fichiers.entries()) {
+      const d = await deposerDocument(`archives/${archiveId}`, f);
+      const r = await sb().from('archives_fichiers').insert({ archive_id: archiveId, ...d, ordre: ordreDepart + i });
+      if (r.error) { await retirerDocuments([d.chemin]); ok(r); }
+    }
+  },
+  async supprimerFichierArchive(f: Pick<FichierArchive, 'id' | 'chemin'>) {
+    await supprimerLigne('archives_fichiers', f.id);
+    await retirerDocuments([f.chemin]);
+  },
+  async supprimerArchive(a: Pick<Archive, 'id' | 'fichiers'>) {
+    await supprimerLigne('archives', a.id);
+    await retirerDocuments(a.fichiers.map((f) => f.chemin));
+  },
 
   /* ----- Bureau : paramètres ----- */
   async enregistrerPoste(p: Omit<Poste, 'id'> & { id?: string }) {
@@ -358,7 +422,7 @@ const apiSupabase = {
     if (id) ok(await sb().from('lieux').update(valeurs).eq('id', id));
     else ok(await sb().from('lieux').insert(valeurs));
   },
-  async supprimerLieu(id: string) { ok(await sb().from('lieux').delete().eq('id', id)); },
+  async supprimerLieu(id: string) { await supprimerLigne('lieux', id); },
   async historiquePostes(): Promise<HistoriquePoste[]> {
     return ok(await sb().from('historique_postes').select('*').order('debut', { ascending: false }).limit(300)) as HistoriquePoste[];
   },
@@ -621,7 +685,8 @@ const apiDemo: typeof apiSupabase = {
     await pause();
     return demo.presences.filter((x) => x.evenement_id === evenementId).map((x) => ({ nom: nomMembre(x.membre_id), reponse: x.reponse })).sort((a, b) => a.nom.localeCompare(b.nom));
   },
-  async archives() { await pause(); return [...demo.archives].sort((a, b) => b.annee - a.annee); },
+  async archives() { await pause(); return [...demo.archives].sort((a, b) => b.annee - a.annee).map((a) => ({ ...a, fichiers: [...a.fichiers].sort((x, y) => x.ordre - y.ordre) })); },
+  async liensFichiers(chemins) { await pause(); return Object.fromEntries(chemins.map((c) => [c, c])); },
   async documents() { await pause(); return [...demo.documents].sort((a, b) => (b.date_doc ?? '').localeCompare(a.date_doc ?? '')); },
   async infosCotisation() { await pause(); return demo.infosCotisation; },
   async mesCotisations() {
@@ -695,10 +760,34 @@ const apiDemo: typeof apiSupabase = {
     else demo.projets.push({ ...v, affiche: chemin, id: nouvelId() });
   },
   async supprimerProjet(p) { await pause(); demo.projets.splice(demo.projets.findIndex((x) => x.id === p.id), 1); },
-  async ajouterDocument(d) { await pause(); demo.documents.push({ ...d, id: nouvelId() }); },
-  async supprimerDocument(id) { await pause(); demo.documents.splice(demo.documents.findIndex((d) => d.id === id), 1); },
-  async ajouterArchive(a) { await pause(); demo.archives.push({ ...a, id: nouvelId() }); },
-  async supprimerArchive(id) { await pause(); demo.archives.splice(demo.archives.findIndex((a) => a.id === id), 1); },
+  async ajouterDocument(d, fichier) {
+    await pause();
+    const f = fichier ? await compresserImage(fichier) : null;
+    demo.documents.push({
+      id: nouvelId(), titre: d.titre.trim(), type: d.type, date_doc: d.date_doc || null,
+      lien: f ? null : d.lien.trim() || null, chemin: f ? URL.createObjectURL(f) : null, type_fichier: f?.type ?? null, taille: f?.size ?? null,
+    });
+  },
+  async supprimerDocument(d) { await pause(); demo.documents.splice(demo.documents.findIndex((x) => x.id === d.id), 1); },
+  async ajouterArchive(a, fichiers = []) {
+    await pause();
+    const id = nouvelId();
+    demo.archives.push({ ...a, resume: a.resume.trim() || null, id, fichiers: [] });
+    await this.ajouterFichiersArchive(id, fichiers, 0);
+    return id;
+  },
+  async ajouterFichiersArchive(archiveId, fichiers, ordreDepart) {
+    const a = demo.archives.find((x) => x.id === archiveId)!;
+    for (const [i, brut] of fichiers.entries()) {
+      const f = await compresserImage(brut);
+      a.fichiers.push({ id: nouvelId(), archive_id: archiveId, chemin: URL.createObjectURL(f), nom: brut.name, type_fichier: f.type, taille: f.size, ordre: ordreDepart + i });
+    }
+  },
+  async supprimerFichierArchive(f) {
+    await pause();
+    for (const a of demo.archives) { const i = a.fichiers.findIndex((x) => x.id === f.id); if (i >= 0) a.fichiers.splice(i, 1); }
+  },
+  async supprimerArchive(a) { await pause(); demo.archives.splice(demo.archives.findIndex((x) => x.id === a.id), 1); },
 
   async enregistrerPoste(p) {
     await pause();

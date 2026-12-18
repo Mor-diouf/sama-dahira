@@ -23,7 +23,8 @@ Sans accès Supabase, l'application démarre en **mode démonstration** avec des
    puis `supabase/migrations/005_lieux_paiement.sql` (lieux du Dahira avec leur position, liens de paiement),
    puis `supabase/migrations/006_affiches.sql` (affiches des événements),
    puis `supabase/migrations/007_affiches_projets.sql` (affiches des projets),
-   puis `supabase/migrations/008_notifications.sql` (notifications ; voir la section « Notifications » plus bas).
+   puis `supabase/migrations/008_notifications.sql` (notifications ; voir la section « Notifications » plus bas),
+   puis `supabase/migrations/009_documents_fichiers.sql` (documents et archives lus dans l'application).
 3. Facultatif : exécutez `supabase/seed.sql` après avoir remplacé les numéros par ceux des comptes officiels.
 4. Dans **Authentication > Sign In / Providers**, désactivez « Allow new users to sign up ». Seul le bureau crée les comptes.
 5. Copiez `.env.example` en `.env.local` et collez l'URL du projet, la clé `anon` et la clé `service_role` (Project Settings > API).

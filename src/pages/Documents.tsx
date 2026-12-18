@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { BookOpen, ExternalLink, FileText, Image, NotebookPen } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { BookOpen, ChevronRight, FileText, Image, NotebookPen } from 'lucide-react';
 import { api } from '../lib/api';
 import { useDonnees } from '../lib/hooks';
 import { dateCourte } from '../lib/format';
-import { LIBELLE_TYPE_DOC, type TypeDocument } from '../lib/types';
+import { LIBELLE_TYPE_DOC, estPdf, type TypeDocument } from '../lib/types';
 import { EnTete, Erreur, Squelettes, Vide } from '../components/ui';
 
 const ICONES = { reglement: BookOpen, compte_rendu: NotebookPen, affiche: Image, autre: FileText };
@@ -26,14 +27,17 @@ export default function Documents() {
           : liste.length ? liste.map((d) => {
             const Icone = ICONES[d.type];
             return (
-              <a key={d.id} href={d.lien} target="_blank" rel="noreferrer">
+              <Link key={d.id} to={`/documents/${d.id}`}>
                 <span className="raccourci-icone"><Icone size={18} /></span>
                 <span className="flex1">
                   {d.titre}
-                  <small>{LIBELLE_TYPE_DOC[d.type]}{d.date_doc ? ` · ${dateCourte(d.date_doc)}` : ''}</small>
+                  <small>
+                    {LIBELLE_TYPE_DOC[d.type]}{d.date_doc ? ` · ${dateCourte(d.date_doc)}` : ''}
+                    {d.chemin ? (estPdf(d.type_fichier) ? ' · PDF' : ' · Photo') : ' · Lien'}
+                  </small>
                 </span>
-                <ExternalLink size={16} className="chevron" />
-              </a>
+                <ChevronRight size={18} className="chevron" />
+              </Link>
             );
           }) : <Vide icone={FileText} titre="Aucun document" />}
       </div>

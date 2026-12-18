@@ -13,6 +13,8 @@ import Calendrier from './pages/Calendrier';
 import Archives from './pages/Archives';
 import Cotiser from './pages/Cotiser';
 import Documents from './pages/Documents';
+import LireDocument from './pages/LireDocument';
+import LireArchive from './pages/LireArchive';
 import Plus from './pages/Plus';
 import Bureau from './pages/Bureau';
 import MesBons from './pages/MesBons';
@@ -42,8 +44,10 @@ export default function App() {
           <Route path="projets" element={<Projets />} />
           <Route path="calendrier" element={<Calendrier />} />
           <Route path="archives" element={<Archives />} />
+          <Route path="archives/:id" element={<LireArchive />} />
           <Route path="cotiser" element={<Cotiser />} />
           <Route path="documents" element={<Documents />} />
+          <Route path="documents/:id" element={<LireDocument />} />
           <Route path="plus" element={<Plus />} />
           <Route path="bons" element={<MesBons />} />
           {accesBureau(membre) && <Route path="bureau" element={<Bureau />} />}

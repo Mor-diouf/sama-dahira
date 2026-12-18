@@ -575,3 +575,17 @@ img { max-width: 100%; display: block; }
 .affiche-mini { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--vert-900); }
 .choix-affiche { display: flex; align-items: center; gap: 12px; }
 .choix-affiche img { width: 72px; height: 90px; border-radius: 10px; object-fit: cover; background: var(--vert-900); }
+
+/* ----- Lecture des documents ----- */
+.lecteur-pdf { overflow-x: auto; border-radius: 12px; background: var(--fond-alt); padding: 8px; }
+.page-pdf { width: 100%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); margin-bottom: 8px; }
+.page-pdf:last-child { margin-bottom: 0; }
+.page-pdf canvas { display: block; width: 100%; height: 100%; }
+.cadre-google { display: block; width: 100%; height: 72vh; border: 0; border-radius: 12px; background: var(--fond-alt); }
+.image-document { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--fond-alt); }
+.galerie { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.galerie button { position: relative; padding: 0; border: 0; border-radius: 10px; overflow: hidden; aspect-ratio: 1; background: var(--fond-alt); }
+.galerie img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.visionneuse-photo { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; background: #000; }
+.pastille-suppr { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--terre-500); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
+.lien-texte { background: none; border: 0; padding: 0; color: var(--vert-600); text-decoration: underline; font: inherit; cursor: pointer; }

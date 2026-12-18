@@ -30,7 +30,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'],
-        globIgnores: ['**/*cyrillic*', '**/*greek*', '**/*vietnamese*'],
+        // Le lecteur PDF n'est téléchargé que si l'on ouvre un PDF
+        globIgnores: ['**/*cyrillic*', '**/*greek*', '**/*vietnamese*', '**/LecteurPdf-*.js', '**/pdf.worker*'],
         navigateFallback: '/index.html',
         // Réception et affichage des notifications
         importScripts: ['notifications-sw.js'],
