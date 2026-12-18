@@ -116,10 +116,10 @@ export const annonces: Annonce[] = [
   { id: 'a4', titre: 'Numéro officiel de cotisation', texte: "Les cotisations se font sur le numéro du trésorier, visible dans l'onglet Cotiser.", important: true, auteur_nom: 'Modou Fall', publie_le: dans(-15, 10) },
 ];
 
-export const projets: Omit<Projet, 'montant_collecte'>[] = [
-  { id: 'p1', nom: 'Participation au Grand Magal', description: 'Transport, hébergement et restauration des membres pour le Magal de Touba, plus la contribution du Dahira.', responsable: 'Cheikh Mbacké', statut: 'en_cours', objectif: 3500000, montant_depense: 450000, date_debut: jourISO(-30), date_fin: jourISO(60), a_la_une: true },
-  { id: 'p2', nom: 'Matériel de sonorisation', description: 'Achat de micros et d\'un amplificateur pour les kourels.', responsable: 'Modou Fall', statut: 'en_cours', objectif: 1800000, montant_depense: 0, date_debut: jourISO(-90), date_fin: jourISO(30), a_la_une: false },
-  { id: 'p3', nom: 'Fulk du Ramadan', description: 'Contribution du Dahira au Fulk.', responsable: 'Aminata Sarr', statut: 'termine', objectif: 900000, montant_depense: 870000, date_debut: jourISO(-300), date_fin: jourISO(-200), a_la_une: false },
+export const projets: Omit<Projet, 'montant_collecte' | 'affiche_url'>[] = [
+  { id: 'p1', nom: 'Participation au Grand Magal', description: 'Transport, hébergement et restauration des membres pour le Magal de Touba, plus la contribution du Dahira.', responsable: 'Cheikh Mbacké', statut: 'en_cours', objectif: 3500000, montant_depense: 450000, date_debut: jourISO(-30), date_fin: jourISO(60), a_la_une: true, affiche: null },
+  { id: 'p2', nom: 'Matériel de sonorisation', description: 'Achat de micros et d\'un amplificateur pour les kourels.', responsable: 'Modou Fall', statut: 'en_cours', objectif: 1800000, montant_depense: 0, date_debut: jourISO(-90), date_fin: jourISO(30), a_la_une: false, affiche: null },
+  { id: 'p3', nom: 'Fulk du Ramadan', description: 'Contribution du Dahira au Fulk.', responsable: 'Aminata Sarr', statut: 'termine', objectif: 900000, montant_depense: 870000, date_debut: jourISO(-300), date_fin: jourISO(-200), a_la_une: false, affiche: null },
 ];
 
 /** Positions fictives, pour la démonstration seulement */

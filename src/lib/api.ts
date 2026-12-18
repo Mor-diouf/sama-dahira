@@ -35,7 +35,11 @@ export type SaisieNumero = { id?: string; numero: string; operateur: string; tit
 export interface NouveauProjet {
   id?: string; nom: string; description: string; responsable: string; statut: Projet['statut'];
   objectif: number; montant_depense: number; date_debut: string | null; date_fin: string | null; a_la_une: boolean;
+  /** Affiche actuelle (chemin), pour la retirer du stockage si elle change */
+  affiche?: string | null;
 }
+/** Affiche à l'enregistrement : nouvelle image, null pour la retirer, undefined pour ne rien changer */
+export type ChangementAffiche = File | null | undefined;
 export interface Referentiel {
   postes: Poste[];
   commissions: Commission[];
@@ -96,12 +100,12 @@ const versDecaissement = (d: Decaissement): Decaissement => ({
 
 /** Remplace le texte vide par null avant l'envoi */
 /** Nom de fichier imprévisible pour une affiche (l'espace « affiches » est public) */
-const cheminAffiche = (f: File) => `evenements/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${extension(f)}`;
+const cheminAffiche = (dossier: string, f: File) => `${dossier}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${extension(f)}`;
 const urlAffiche = (chemin: string | null) => (chemin ? sb().storage.from('affiches').getPublicUrl(chemin).data.publicUrl : null);
-async function deposerAffiche(f: File): Promise<string> {
+async function deposerAffiche(f: File, dossier: 'evenements' | 'projets' = 'evenements'): Promise<string> {
   const fichier = await compresserImage(f, QUALITE_AFFICHE);
   if (!/^image\/(jpeg|png|webp)$/.test(fichier.type)) throw new Error('Format non pris en charge : choisissez une image JPEG, PNG ou WebP.');
-  const chemin = cheminAffiche(fichier);
+  const chemin = cheminAffiche(dossier, fichier);
   ok(await sb().storage.from('affiches').upload(chemin, fichier, { contentType: fichier.type, cacheControl: '31536000', upsert: false }));
   return chemin;
 }
@@ -190,7 +194,10 @@ const apiSupabase = {
   },
   async projets(): Promise<Projet[]> {
     const rows = ok(await sb().from('projets_bilan').select('*').order('a_la_une', { ascending: false }).order('created_at', { ascending: false })) as Projet[];
-    return rows.map((p) => ({ ...p, objectif: Number(p.objectif), montant_collecte: Number(p.montant_collecte), montant_depense: Number(p.montant_depense) }));
+    return rows.map((p) => ({
+      ...p, objectif: Number(p.objectif), montant_collecte: Number(p.montant_collecte), montant_depense: Number(p.montant_depense),
+      affiche: p.affiche ?? null, affiche_url: urlAffiche(p.affiche ?? null),
+    }));
   },
   async evenements(): Promise<Evenement[]> {
     const depuis = new Date();
@@ -276,13 +283,24 @@ const apiSupabase = {
     ok(await sb().from('evenements').delete().eq('id', e.id));
     await retirerAffiche(e.affiche);
   },
-  async enregistrerProjet(p: NouveauProjet) {
-    const { id, ...valeurs } = p;
-    if (valeurs.a_la_une) ok(await sb().from('projets').update({ a_la_une: false }).eq('a_la_une', true));
-    if (id) ok(await sb().from('projets').update(valeurs).eq('id', id));
-    else ok(await sb().from('projets').insert(valeurs));
+  async enregistrerProjet(p: NouveauProjet, affiche?: ChangementAffiche) {
+    const { id, affiche: ancienne = null, ...v } = p;
+    const nouvelle = affiche ? await deposerAffiche(affiche, 'projets') : null;
+    const valeurs = affiche === undefined ? v : { ...v, affiche: nouvelle };
+    try {
+      if (valeurs.a_la_une) ok(await sb().from('projets').update({ a_la_une: false }).eq('a_la_une', true));
+      if (id) ok(await sb().from('projets').update(valeurs).eq('id', id));
+      else ok(await sb().from('projets').insert(valeurs));
+    } catch (e) {
+      await retirerAffiche(nouvelle);
+      throw e;
+    }
+    if (affiche !== undefined) await retirerAffiche(ancienne);
   },
-  async supprimerProjet(id: string) { ok(await sb().from('projets').delete().eq('id', id)); },
+  async supprimerProjet(p: Pick<Projet, 'id' | 'affiche'>) {
+    ok(await sb().from('projets').delete().eq('id', p.id));
+    await retirerAffiche(p.affiche);
+  },
   async ajouterDocument(d: { titre: string; type: TypeDocument; lien: string; date_doc: string }) { ok(await sb().from('documents').insert(d)); },
   async supprimerDocument(id: string) { ok(await sb().from('documents').delete().eq('id', id)); },
   async ajouterArchive(a: { titre: string; annee: number; resume: string; lien_photos: string | null; lien_compte_rendu: string | null }) { ok(await sb().from('archives').insert(a)); },
@@ -568,6 +586,7 @@ const apiDemo: typeof apiSupabase = {
         depense_saisie: p.montant_depense,
         montant_depense: p.montant_depense + demo.decaissements.filter((d) => d.projet_id === p.id && !d.annule_le).reduce((s, d) => s + d.montant - d.reliquat, 0),
         montant_collecte: demo.cotisations.filter((c) => c.projet_id === p.id && c.statut === 'confirme').reduce((s, c) => s + c.montant, 0),
+        affiche_url: p.affiche,
       }))
       .sort((a, b) => Number(b.a_la_une) - Number(a.a_la_une));
   },
@@ -647,13 +666,15 @@ const apiDemo: typeof apiSupabase = {
     demo.evenements.find((x) => x.id === e.id)!.affiche = affiche ? URL.createObjectURL(await compresserImage(affiche, QUALITE_AFFICHE)) : null;
   },
   async supprimerEvenement(e) { await pause(); demo.evenements.splice(demo.evenements.findIndex((x) => x.id === e.id), 1); },
-  async enregistrerProjet(p) {
+  async enregistrerProjet(p, affiche) {
     await pause();
     if (p.a_la_une) demo.projets.forEach((x) => { x.a_la_une = false; });
-    if (p.id) Object.assign(demo.projets.find((x) => x.id === p.id)!, p);
-    else demo.projets.push({ ...p, id: nouvelId() });
+    const { affiche: ancienne = null, ...v } = p;
+    const chemin = affiche === undefined ? ancienne : affiche ? URL.createObjectURL(await compresserImage(affiche, QUALITE_AFFICHE)) : null;
+    if (v.id) Object.assign(demo.projets.find((x) => x.id === v.id)!, v, { affiche: chemin });
+    else demo.projets.push({ ...v, affiche: chemin, id: nouvelId() });
   },
-  async supprimerProjet(id) { await pause(); demo.projets.splice(demo.projets.findIndex((p) => p.id === id), 1); },
+  async supprimerProjet(p) { await pause(); demo.projets.splice(demo.projets.findIndex((x) => x.id === p.id), 1); },
   async ajouterDocument(d) { await pause(); demo.documents.push({ ...d, id: nouvelId() }); },
   async supprimerDocument(id) { await pause(); demo.documents.splice(demo.documents.findIndex((d) => d.id === id), 1); },
   async ajouterArchive(a) { await pause(); demo.archives.push({ ...a, id: nouvelId() }); },

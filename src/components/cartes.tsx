@@ -95,9 +95,18 @@ export function CarteAnnonce({ a, apercu }: { a: Annonce; apercu?: boolean }) {
 export function CarteProjet({ p, une }: { p: Projet; une?: boolean }) {
   const reste = p.montant_collecte - p.montant_depense;
   const classeStatut = p.statut === 'en_cours' ? 'badge-vert' : p.statut === 'termine' ? 'badge-bleu' : 'badge-or';
+  const [afficheOuverte, setAfficheOuverte] = useState(false);
   return (
     <article className={`carte projet${une ? ' projet-une' : ''}`}>
       {une && <Mosquee className="projet-une-deco" />}
+      {p.affiche_url && (une ? <img className="affiche-bandeau" src={p.affiche_url} alt="" loading="lazy" /> : (
+        <>
+          <button type="button" className="affiche-carte" onClick={() => setAfficheOuverte(true)} aria-label={`Voir l'affiche : ${p.nom}`}>
+            <img src={p.affiche_url} alt="" loading="lazy" />
+          </button>
+          <VisionneuseAffiche url={p.affiche_url} titre={p.nom} ouvert={afficheOuverte} onFermer={() => setAfficheOuverte(false)} />
+        </>
+      ))}
       <div className="badges">
         {une ? <span className="badge"><Star size={12} /> Projet à la une</span> : <span className={`badge ${classeStatut}`}>{LIBELLE_STATUT_PROJET[p.statut]}</span>}
       </div>

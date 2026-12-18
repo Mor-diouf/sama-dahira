@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { CalendarPlus, CalendarX2, ImagePlus, Trash2, Users } from 'lucide-react';
 import { api, AVEC_REPONSE } from '../../lib/api';
-import { useAction, useDonnees, useToast } from '../../lib/hooks';
+import { useAction, useDonnees } from '../../lib/hooks';
 import { dateCourte, heure } from '../../lib/format';
 import { LIBELLE_TYPE_EVT, type Evenement, type TypeEvenement } from '../../lib/types';
 import { Erreur, Feuille, Squelettes, Vide } from '../../components/ui';
 import { useReferentiel } from '../../lib/referentiel';
+import { BoutonFichier, ChoixAffiche } from '../../components/Affiche';
 
 /** Valeur du choix « autre lieu » dans la liste */
 const AUTRE = 'autre';
@@ -79,7 +80,7 @@ export default function GestionEvenements() {
         {lieuId === AUTRE && <p className="tres-petit muted" style={{ marginTop: -6, marginBottom: 12 }}>Pour guider les membres jusqu'à un nouveau lieu, ajoutez-le d'abord dans l'onglet « Lieux ».</p>}
         <div className="champ">
           <span>Affiche (facultatif)</span>
-          <ChoixAffiche fichier={affiche} onChoisir={setAffiche} />
+          <ChoixAffiche fichier={affiche} urlActuelle={null} onChoisir={setAffiche} />
         </div>
         <label className="champ"><span>Description</span><textarea className="textarea" style={{ minHeight: 80 }} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         {AVEC_REPONSE.includes(type) && <p className="tres-petit muted" style={{ marginBottom: 12 }}>Les membres pourront répondre « Je viens / Je ne viens pas ».</p>}
@@ -142,40 +143,3 @@ export default function GestionEvenements() {
   );
 }
 
-/** Bouton qui ouvre la galerie du téléphone et renvoie l'image choisie */
-function BoutonFichier({ onChoisir, className, disabled, children }: { onChoisir: (f: File) => void; className: string; disabled?: boolean; children: ReactNode }) {
-  const toast = useToast();
-  const champ = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <input ref={champ} type="file" accept="image/*" hidden onChange={(e) => {
-        const f = e.target.files?.[0];
-        e.target.value = '';
-        if (!f) return;
-        if (!f.type.startsWith('image/')) return toast('Choisissez une image (photo ou capture de l\'affiche).', true);
-        onChoisir(f);
-      }} />
-      <button type="button" className={className} disabled={disabled} onClick={() => champ.current?.click()}>{children}</button>
-    </>
-  );
-}
-
-/** Choix de l'affiche dans le formulaire de création, avec aperçu */
-function ChoixAffiche({ fichier, onChoisir }: { fichier: File | null; onChoisir: (f: File | null) => void }) {
-  const [apercu, setApercu] = useState<string | null>(null);
-  useEffect(() => {
-    if (!fichier) return setApercu(null);
-    const u = URL.createObjectURL(fichier);
-    setApercu(u);
-    return () => URL.revokeObjectURL(u);
-  }, [fichier]);
-  return (
-    <div className="choix-affiche">
-      {apercu && <img src={apercu} alt="Aperçu de l'affiche" />}
-      <div className="flex1">
-        <BoutonFichier className="btn btn-clair btn-petit" onChoisir={onChoisir}><ImagePlus size={15} /> {fichier ? 'Changer' : 'Choisir une image'}</BoutonFichier>
-        {fichier && <button type="button" className="btn btn-clair btn-petit" style={{ marginLeft: 8 }} onClick={() => onChoisir(null)}>Retirer</button>}
-      </div>
-    </div>
-  );
-}

@@ -136,6 +136,9 @@ export interface Projet {
   date_debut: string | null;
   date_fin: string | null;
   a_la_une: boolean;
+  /** Chemin de l'affiche dans le stockage, et son adresse pour l'afficher */
+  affiche: string | null;
+  affiche_url: string | null;
 }
 
 export interface Evenement {

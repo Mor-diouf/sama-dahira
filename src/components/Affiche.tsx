@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Download, Share2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Download, ImagePlus, Share2 } from 'lucide-react';
 import { useToast } from '../lib/hooks';
 import { Feuille } from './ui';
 
@@ -62,5 +62,47 @@ export function VisionneuseAffiche({ url, titre, ouvert, onFermer }: { url: stri
         <button type="button" className="btn btn-clair" onClick={sauver} disabled={enCours}><Download size={17} /> Enregistrer</button>
       </div>
     </Feuille>
+  );
+}
+
+/** Bouton qui ouvre la galerie du téléphone et renvoie l'image choisie */
+export function BoutonFichier({ onChoisir, className, disabled, children }: { onChoisir: (f: File) => void; className: string; disabled?: boolean; children: ReactNode }) {
+  const toast = useToast();
+  const champ = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input ref={champ} type="file" accept="image/*" hidden onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        if (!f.type.startsWith('image/')) return toast('Choisissez une image (photo ou capture de l\'affiche).', true);
+        onChoisir(f);
+      }} />
+      <button type="button" className={className} disabled={disabled} onClick={() => champ.current?.click()}>{children}</button>
+    </>
+  );
+}
+
+/**
+ * Choix d'une affiche dans un formulaire, avec aperçu :
+ * montre l'image choisie, sinon l'affiche actuelle ; « Retirer » renvoie null.
+ */
+export function ChoixAffiche({ fichier, urlActuelle, onChoisir }: { fichier: File | null; urlActuelle: string | null; onChoisir: (f: File | null) => void }) {
+  const [apercu, setApercu] = useState<string | null>(null);
+  useEffect(() => {
+    if (!fichier) return setApercu(null);
+    const u = URL.createObjectURL(fichier);
+    setApercu(u);
+    return () => URL.revokeObjectURL(u);
+  }, [fichier]);
+  const image = apercu ?? urlActuelle;
+  return (
+    <div className="choix-affiche">
+      {image && <img src={image} alt="Aperçu de l'affiche" />}
+      <div className="flex1">
+        <BoutonFichier className="btn btn-clair btn-petit" onChoisir={onChoisir}><ImagePlus size={15} /> {image ? 'Changer' : 'Choisir une image'}</BoutonFichier>
+        {image && <button type="button" className="btn btn-clair btn-petit" style={{ marginLeft: 8 }} onClick={() => onChoisir(null)}>Retirer</button>}
+      </div>
+    </div>
   );
 }
