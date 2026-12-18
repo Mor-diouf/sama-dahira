@@ -1,10 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { CalendarPlus, CalendarX2, Trash2, Users } from 'lucide-react';
 import { api, AVEC_REPONSE } from '../../lib/api';
 import { useAction, useDonnees } from '../../lib/hooks';
 import { dateCourte, heure } from '../../lib/format';
 import { LIBELLE_TYPE_EVT, type Evenement, type TypeEvenement } from '../../lib/types';
 import { Erreur, Feuille, Squelettes, Vide } from '../../components/ui';
+import { useReferentiel } from '../../lib/referentiel';
+
+/** Valeur du choix « autre lieu » dans la liste */
+const AUTRE = 'autre';
 
 export default function GestionEvenements() {
   const { donnees, chargement, erreur, recharger } = useDonnees(() => api.evenements());
@@ -12,14 +16,22 @@ export default function GestionEvenements() {
   const [titre, setTitre] = useState('');
   const [type, setType] = useState<TypeEvenement>('reunion');
   const [debut, setDebut] = useState('');
+  const { lieux } = useReferentiel();
+  const siege = lieux.find((l) => l.principal) ?? lieux[0];
+  const [lieuId, setLieuId] = useState<string>(siege?.id ?? AUTRE);
   const [lieu, setLieu] = useState('');
+  // Lieux chargés ou ajoutés après l'ouverture : proposer le siège par défaut
+  useEffect(() => { if (siege && lieuId === AUTRE && !lieu) setLieuId(siege.id); }, [siege?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [description, setDescription] = useState('');
   const [presences, setPresences] = useState<{ evt: Evenement; liste: { nom: string; reponse: boolean }[] } | null>(null);
 
   async function creer(e: FormEvent) {
     e.preventDefault();
-    const ok = await executer(() => api.creerEvenement({ titre: titre.trim(), type, debut: new Date(debut).toISOString(), lieu: lieu.trim(), description: description.trim() }), 'Événement ajouté au calendrier');
-    if (ok) { setTitre(''); setDebut(''); setLieu(''); setDescription(''); recharger(); }
+    const ok = await executer(() => api.creerEvenement({
+      titre: titre.trim(), type, debut: new Date(debut).toISOString(), description: description.trim(),
+      lieu_id: lieuId === AUTRE ? null : lieuId, lieu: lieuId === AUTRE ? lieu.trim() : '',
+    }), 'Événement ajouté au calendrier');
+    if (ok) { setTitre(''); setDebut(''); setLieu(''); setLieuId(siege?.id ?? AUTRE); setDescription(''); recharger(); }
   }
 
   async function supprimer(id: string) {
@@ -46,7 +58,18 @@ export default function GestionEvenements() {
           </label>
           <label className="champ"><span>Date et heure</span><input className="input" type="datetime-local" value={debut} onChange={(e) => setDebut(e.target.value)} required /></label>
         </div>
-        <label className="champ"><span>Lieu</span><input className="input" value={lieu} onChange={(e) => setLieu(e.target.value)} /></label>
+        <label className="champ">
+          <span>Lieu</span>
+          <select className="select" value={lieuId} onChange={(e) => setLieuId(e.target.value)}>
+            {lieux.map((l) => <option key={l.id} value={l.id}>{l.nom}{l.latitude == null ? ' (sans position)' : ''}</option>)}
+            <option value={AUTRE}>Autre lieu (à écrire)</option>
+          </select>
+        </label>
+        {lieuId === AUTRE && (
+          <label className="champ"><span>Nom du lieu</span><input className="input" value={lieu} onChange={(e) => setLieu(e.target.value)} placeholder="Ex. : Guédiawaye, chez la famille Ndao" /></label>
+        )}
+        {lieuId !== AUTRE && <p className="tres-petit muted" style={{ marginTop: -6, marginBottom: 12 }}>Les membres auront un bouton « Itinéraire » vers ce lieu.</p>}
+        {lieuId === AUTRE && <p className="tres-petit muted" style={{ marginTop: -6, marginBottom: 12 }}>Pour guider les membres jusqu'à un nouveau lieu, ajoutez-le d'abord dans l'onglet « Lieux ».</p>}
         <label className="champ"><span>Description</span><textarea className="textarea" style={{ minHeight: 80 }} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         {AVEC_REPONSE.includes(type) && <p className="tres-petit muted" style={{ marginBottom: 12 }}>Les membres pourront répondre « Je viens / Je ne viens pas ».</p>}
         <button className="btn btn-bloc" disabled={enCours}><CalendarPlus size={17} /> Ajouter au calendrier</button>

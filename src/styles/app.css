@@ -559,3 +559,10 @@ img { max-width: 100%; display: block; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ----- Lieux et carte ----- */
+.apercu-carte { display: block; width: 100%; border: 0; border-radius: 14px; margin-top: 12px; background: var(--bordure); }
+.siege-icone { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; flex-shrink: 0; background: var(--vert-100); color: var(--vert-600); }
+@media (prefers-color-scheme: dark) { .siege-icone { color: var(--or-300); } }
+.numero-carte .actions-paiement { display: flex; gap: 8px; flex-wrap: wrap; }
+.bloc-numero { border: 1px solid var(--bordure); border-radius: 14px; padding: 12px; margin: 0 0 12px; min-width: 0; }

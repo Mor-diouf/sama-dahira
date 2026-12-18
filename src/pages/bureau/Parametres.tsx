@@ -63,6 +63,7 @@ function Demarrage({ membres, numeros }: { membres: MembreGestion[]; numeros: nu
     { fait: ref.commissions.length > 0, titre: 'Créer les commissions', texte: 'Puis choisissez un dirigeant 🎩 et un adjoint sur la fiche des membres.' },
     { fait: ref.types.some((t) => t.actif), titre: 'Régler et activer les cotisations', texte: 'Montant, fréquence, date de départ (section Cotisations).' },
     { fait: numeros > 0, titre: 'Indiquer les numéros de paiement', texte: 'Onglet Cotisations > Numéros (réservé au trésorier).' },
+    { fait: ref.lieux.some((l) => l.principal && l.latitude != null), titre: 'Indiquer la position du siège', texte: 'Onglet Lieux : les membres pourront s\'y rendre avec Google Maps.' },
     { fait: membres.some((m) => !m.poste_id), titre: 'Ajouter les membres', texte: 'Onglet Membres. Les dirigeants de commission peuvent ajouter les leurs.' },
   ];
   const restant = etapes.filter((e) => !e.fait).length;

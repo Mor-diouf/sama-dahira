@@ -2,7 +2,7 @@ import { supabase, MODE_DEMO } from './supabase';
 import * as demo from './demo';
 import type {
   Annonce, Archive, Categorie, Commission, Cotisation, Decaissement, DocumentDahira, DocumentVerifie, Evenement, FicheMembreSaisie,
-  HistoriquePoste, InfoCotisation, LigneJournal, Membre, MembreGestion, Moi, PieceJustificative, Poste, Projet, Recu, Situation,
+  HistoriquePoste, InfoCotisation, LigneJournal, Lieu, Membre, MembreGestion, Moi, PieceJustificative, Poste, Projet, Recu, Situation,
   SoldeCaisse, StatutCotisation, TypeCotisation, TypeDocument, TypeEvenement,
 } from './types';
 import { droitsDuPoste } from './types';
@@ -29,7 +29,9 @@ export interface PaiementRecu {
   reference: string | null;
   note: string | null;
 }
-export interface NouvelEvenement { titre: string; type: TypeEvenement; debut: string; lieu: string; description: string }
+export interface NouvelEvenement { titre: string; type: TypeEvenement; debut: string; lieu: string; lieu_id: string | null; description: string }
+export type SaisieLieu = Omit<Lieu, 'id'> & { id?: string };
+export type SaisieNumero = { id?: string; numero: string; operateur: string; titulaire: string; lien_paiement: string | null };
 export interface NouveauProjet {
   id?: string; nom: string; description: string; responsable: string; statut: Projet['statut'];
   objectif: number; montant_depense: number; date_debut: string | null; date_fin: string | null; a_la_une: boolean;
@@ -39,6 +41,7 @@ export interface Referentiel {
   commissions: Commission[];
   categories: Categorie[];
   types: TypeCotisation[];
+  lieux: Lieu[];
 }
 export type SaisieMembre = FicheMembreSaisie & { telephone_visible?: boolean };
 export interface PageCotisations { lignes: Cotisation[]; encore: boolean }
@@ -151,17 +154,19 @@ const apiSupabase = {
     return ok(await sb().rpc('annuaire')) as Membre[];
   },
   async referentiel(): Promise<Referentiel> {
-    const [postes, commissions, categories, types] = await Promise.all([
+    const [postes, commissions, categories, types, lieux] = await Promise.all([
       sb().from('postes').select('*').order('ordre').order('nom'),
       sb().from('commissions').select('*').order('ordre').order('nom'),
       sb().from('categories').select('*').order('ordre').order('nom'),
       sb().from('types_cotisation').select('*').order('ordre').order('nom'),
+      sb().from('lieux').select('id,nom,adresse,indications,latitude,longitude,principal,ordre').order('principal', { ascending: false }).order('ordre').order('nom'),
     ]);
     return {
       postes: ok(postes) as Poste[],
       commissions: ok(commissions) as Commission[],
       categories: ok(categories) as Categorie[],
       types: (ok(types) as TypeCotisation[]).map((t) => ({ ...t, montant: Number(t.montant), montants_categorie: t.montants_categorie ?? {} })),
+      lieux: ok(lieux) as Lieu[],
     };
   },
   async annonces(limite?: number): Promise<Annonce[]> {
@@ -176,7 +181,7 @@ const apiSupabase = {
   async evenements(): Promise<Evenement[]> {
     const depuis = new Date();
     depuis.setFullYear(depuis.getFullYear() - 1);
-    const evts = ok(await sb().from('evenements').select('id,titre,type,debut,lieu,description').gte('debut', depuis.toISOString()).order('debut')) as Omit<Evenement, 'nb_oui' | 'nb_non' | 'ma_reponse'>[];
+    const evts = ok(await sb().from('evenements').select('id,titre,type,debut,lieu,lieu_id,description').gte('debut', depuis.toISOString()).order('debut')) as Omit<Evenement, 'nb_oui' | 'nb_non' | 'ma_reponse'>[];
     const ids = evts.filter((e) => AVEC_REPONSE.includes(e.type)).map((e) => e.id);
     if (!ids.length) return evts.map((e) => ({ ...e, nb_oui: 0, nb_non: 0, ma_reponse: null }));
     const [comptes, miennes] = await Promise.all([
@@ -201,7 +206,7 @@ const apiSupabase = {
     return ok(await sb().from('documents').select('*').order('date_doc', { ascending: false, nullsFirst: false })) as DocumentDahira[];
   },
   async infosCotisation(): Promise<InfoCotisation[]> {
-    return ok(await sb().from('infos_cotisation').select('id,numero,operateur,titulaire').eq('actif', true).order('ordre')) as InfoCotisation[];
+    return ok(await sb().from('infos_cotisation').select('id,numero,operateur,titulaire,lien_paiement').eq('actif', true).order('ordre')) as InfoCotisation[];
   },
   async mesCotisations(): Promise<Cotisation[]> {
     const rows = ok(await sb().from('cotisations').select('*, projet:projets(nom)').eq('membre_id', membreCourant().id).order('created_at', { ascending: false })) as Cotisation[];
@@ -239,7 +244,7 @@ const apiSupabase = {
     ok(await sb().from('annonces').insert({ ...a, auteur_id: m.id, auteur_nom: `${m.prenom} ${m.nom}` }));
   },
   async supprimerAnnonce(id: string) { ok(await sb().from('annonces').delete().eq('id', id)); },
-  async creerEvenement(e: NouvelEvenement) { ok(await sb().from('evenements').insert(e)); },
+  async creerEvenement(e: NouvelEvenement) { ok(await sb().from('evenements').insert({ ...e, lieu: ouNull(e.lieu) })); },
   async supprimerEvenement(id: string) { ok(await sb().from('evenements').delete().eq('id', id)); },
   async enregistrerProjet(p: NouveauProjet) {
     const { id, ...valeurs } = p;
@@ -281,6 +286,19 @@ const apiSupabase = {
     else ok(await sb().from('types_cotisation').insert(valeurs));
   },
   async supprimerTypeCotisation(id: string) { ok(await sb().from('types_cotisation').delete().eq('id', id)); },
+  async enregistrerLieu(l: SaisieLieu) {
+    const { id, ...v } = l;
+    const valeurs = { ...v, nom: v.nom.trim(), adresse: ouNull(v.adresse), indications: ouNull(v.indications) };
+    // Un seul siège : on retire d'abord la marque à l'ancien
+    if (valeurs.principal) {
+      let q = sb().from('lieux').update({ principal: false }).eq('principal', true);
+      if (id) q = q.neq('id', id);
+      ok(await q);
+    }
+    if (id) ok(await sb().from('lieux').update(valeurs).eq('id', id));
+    else ok(await sb().from('lieux').insert(valeurs));
+  },
+  async supprimerLieu(id: string) { ok(await sb().from('lieux').delete().eq('id', id)); },
   async historiquePostes(): Promise<HistoriquePoste[]> {
     return ok(await sb().from('historique_postes').select('*').order('debut', { ascending: false }).limit(300)) as HistoriquePoste[];
   },
@@ -326,11 +344,14 @@ const apiSupabase = {
     const r = ok(await sb().storage.from('recus').createSignedUrl(path, 3600)) as { signedUrl: string };
     return r.signedUrl;
   },
-  async modifierInfoCotisation(i: { id?: string; numero: string; operateur: string; titulaire: string }) {
+  async modifierInfoCotisation(i: SaisieNumero) {
     const { id, ...v } = i;
-    if (id) ok(await sb().from('infos_cotisation').update(v).eq('id', id));
-    else ok(await sb().from('infos_cotisation').insert(v));
+    const valeurs = { ...v, lien_paiement: ouNull(v.lien_paiement) };
+    if (id) ok(await sb().from('infos_cotisation').update(valeurs).eq('id', id));
+    else ok(await sb().from('infos_cotisation').insert(valeurs));
   },
+  /** Le numéro n'est plus affiché, mais reste dans l'historique des paiements */
+  async retirerInfoCotisation(id: string) { ok(await sb().from('infos_cotisation').update({ actif: false }).eq('id', id)); },
 
   /* ----- Caisse et documents ----- */
   async soldeCaisse(): Promise<SoldeCaisse> {
@@ -501,7 +522,8 @@ const apiDemo: typeof apiSupabase = {
   async referentiel() {
     await pause();
     const tri = <T extends { ordre: number; nom: string }>(l: T[]) => [...l].sort((a, b) => a.ordre - b.ordre || a.nom.localeCompare(b.nom));
-    return { postes: tri(demo.postes), commissions: tri(demo.commissions), categories: tri(demo.categories), types: tri(demo.typesCotisation) };
+    const lieux = [...demo.lieux].sort((a, b) => Number(b.principal) - Number(a.principal) || a.ordre - b.ordre || a.nom.localeCompare(b.nom));
+    return { postes: tri(demo.postes), commissions: tri(demo.commissions), categories: tri(demo.categories), types: tri(demo.typesCotisation), lieux };
   },
   async annonces(limite?: number) {
     await pause();
@@ -585,7 +607,7 @@ const apiDemo: typeof apiSupabase = {
     demo.annonces.push({ ...a, id: nouvelId(), auteur_nom: `${m.prenom} ${m.nom}`, publie_le: new Date().toISOString() });
   },
   async supprimerAnnonce(id) { await pause(); demo.annonces.splice(demo.annonces.findIndex((a) => a.id === id), 1); },
-  async creerEvenement(e) { await pause(); demo.evenements.push({ ...e, id: nouvelId() }); },
+  async creerEvenement(e) { await pause(); demo.evenements.push({ ...e, lieu: e.lieu.trim() || null, id: nouvelId() }); },
   async supprimerEvenement(id) { await pause(); demo.evenements.splice(demo.evenements.findIndex((e) => e.id === id), 1); },
   async enregistrerProjet(p) {
     await pause();
@@ -627,6 +649,19 @@ const apiDemo: typeof apiSupabase = {
     await pause();
     if (demo.cotisations.some((c) => c.type_id === id)) throw new Error('Des paiements utilisent cette règle : désactivez-la plutôt que de la supprimer.');
     retirerDemo(demo.typesCotisation, id);
+  },
+  async enregistrerLieu(l) {
+    await pause();
+    if (!droitsDemo(membreCourant()).publication && !droitsDemo(membreCourant()).parametres) throw new Error("Vous n'avez pas le droit de faire cette action.");
+    if (l.principal) demo.lieux.forEach((x) => { if (x.id !== l.id) x.principal = false; });
+    const v = { ...l, adresse: l.adresse?.trim() || null, indications: l.indications?.trim() || null };
+    if (v.id) Object.assign(demo.lieux.find((x) => x.id === v.id)!, v);
+    else demo.lieux.push({ ...v, id: nouvelId() });
+  },
+  async supprimerLieu(id) {
+    await pause();
+    demo.lieux.splice(demo.lieux.findIndex((x) => x.id === id), 1);
+    demo.evenements.filter((e) => e.lieu_id === id).forEach((e) => { e.lieu_id = null; });
   },
   async historiquePostes() { await pause(); return [...demo.historiquePostes]; },
 
@@ -710,8 +745,14 @@ const apiDemo: typeof apiSupabase = {
   async modifierInfoCotisation(i) {
     await pause();
     exigerDemo('tresorerie');
-    if (i.id) Object.assign(demo.infosCotisation.find((x) => x.id === i.id)!, i);
-    else demo.infosCotisation.push({ ...i, id: nouvelId() });
+    const v = { ...i, lien_paiement: i.lien_paiement?.trim() || null };
+    if (v.id) Object.assign(demo.infosCotisation.find((x) => x.id === v.id)!, v);
+    else demo.infosCotisation.push({ ...v, id: nouvelId() });
+  },
+  async retirerInfoCotisation(id) {
+    await pause();
+    exigerDemo('tresorerie');
+    demo.infosCotisation.splice(demo.infosCotisation.findIndex((x) => x.id === id), 1);
   },
 
   async soldeCaisse() {

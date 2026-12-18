@@ -1,8 +1,8 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import photoMosquee from '../assets/grande-mosquee.jpg';
 import { Logo } from '../components/Mosquee';
-import { Archive, CalendarX2, FileText, Megaphone, Users, Wallet } from 'lucide-react';
+import { Archive, CalendarX2, FileText, Map as IconeCarte, MapPin, Megaphone, Users, Wallet } from 'lucide-react';
 import { api } from '../lib/api';
 import { useMoi } from '../lib/auth';
 import { useDonnees } from '../lib/hooks';
@@ -10,7 +10,11 @@ import { fcfa } from '../lib/format';
 import { statutBon } from '../lib/types';
 import { DAHIRA } from '../config';
 import { CarteAnnonce, CarteEvenement, CarteProjet } from '../components/cartes';
-import { Squelettes, Vide } from '../components/ui';
+import { Feuille, Squelettes, Vide } from '../components/ui';
+import { BoutonItineraire, FicheLieu } from '../components/Lieu';
+import { useReferentiel } from '../lib/referentiel';
+import { aUnePosition } from '../lib/carte';
+import type { Lieu } from '../lib/types';
 
 function salutation() {
   const h = new Date().getHours();
@@ -21,6 +25,7 @@ function salutation() {
 
 export default function Accueil() {
   const moi = useMoi();
+  const siege = useReferentiel().lieux.find((l) => l.principal);
   const { donnees, chargement } = useDonnees(async () => {
     const [evenements, annonces, projets, bons] = await Promise.all([
       api.evenements(), api.annonces(2), api.projets(), api.decaissements(true).catch(() => []),
@@ -73,6 +78,8 @@ export default function Accueil() {
         ) : <div className="carte"><Vide icone={CalendarX2} titre="Aucun événement prévu" /></div>}
       </section>
 
+      {siege && <CarteSiege lieu={siege} />}
+
       {donnees?.une && (
         <section className="section">
           <Link to="/projets" className="carte-cliquable"><CarteProjet p={donnees.une} une /></Link>
@@ -89,5 +96,33 @@ export default function Accueil() {
       <div className="ornement" aria-hidden="true">✦</div>
       <p className="pied">Que la paix soit sur le Dahira</p>
     </>
+  );
+}
+
+/** Le siège du Dahira, avec l'itinéraire depuis la position du membre */
+function CarteSiege({ lieu }: { lieu: Lieu }) {
+  const [carte, setCarte] = useState(false);
+  return (
+    <section className="section">
+      <div className="section-titre"><h3>Notre siège</h3></div>
+      <div className="carte">
+        <div className="ligne">
+          <span className="siege-icone"><MapPin size={20} /></span>
+          <div className="flex1">
+            <div className="gras">{lieu.nom}</div>
+            {(lieu.adresse || lieu.indications) && <div className="tres-petit muted">{lieu.adresse || lieu.indications}</div>}
+          </div>
+        </div>
+        {aUnePosition(lieu) && (
+          <div className="deux-colonnes mt12">
+            <BoutonItineraire p={lieu} petit />
+            <button className="btn btn-clair btn-petit" onClick={() => setCarte(true)}><IconeCarte size={15} /> Voir la carte</button>
+          </div>
+        )}
+      </div>
+      <Feuille ouvert={carte} titre={lieu.nom} onFermer={() => setCarte(false)}>
+        <FicheLieu lieu={lieu} />
+      </Feuille>
+    </section>
   );
 }

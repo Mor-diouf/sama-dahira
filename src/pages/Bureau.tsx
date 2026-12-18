@@ -11,8 +11,9 @@ import GestionContenus from './bureau/GestionContenus';
 import GestionMembres from './bureau/GestionMembres';
 import Parametres from './bureau/Parametres';
 import Caisse from './bureau/Caisse';
+import GestionLieux from './bureau/GestionLieux';
 
-type Onglet = 'cotisations' | 'caisse' | 'annonces' | 'evenements' | 'projets' | 'contenus' | 'membres' | 'parametres';
+type Onglet = 'cotisations' | 'caisse' | 'annonces' | 'evenements' | 'lieux' | 'projets' | 'contenus' | 'membres' | 'parametres';
 
 export default function Bureau() {
   const moi = useMoi();
@@ -28,6 +29,7 @@ export default function Bureau() {
       { id: 'projets' as const, libelle: 'Projets' },
       { id: 'contenus' as const, libelle: 'Documents' },
     ] : []),
+    ...(d.publication || d.parametres ? [{ id: 'lieux' as const, libelle: 'Lieux' }] : []),
     ...(d.parametres ? [{ id: 'parametres' as const, libelle: 'Paramètres' }] : []),
   ];
   const [onglet, setOnglet] = useState<Onglet>(onglets[0]?.id ?? 'membres');
@@ -47,6 +49,7 @@ export default function Bureau() {
         {onglet === 'caisse' && <Caisse />}
         {onglet === 'annonces' && <GestionAnnonces />}
         {onglet === 'evenements' && <GestionEvenements />}
+        {onglet === 'lieux' && <GestionLieux />}
         {onglet === 'projets' && <GestionProjets />}
         {onglet === 'contenus' && <GestionContenus />}
         {onglet === 'membres' && <GestionMembres />}

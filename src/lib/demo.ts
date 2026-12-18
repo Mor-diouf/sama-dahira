@@ -3,7 +3,7 @@
  * Les dates sont calculées à partir d'aujourd'hui pour que la démo reste toujours à jour.
  */
 import type {
-  Annonce, Archive, Categorie, Commission, Cotisation, Decaissement, DocumentDahira, Evenement, HistoriquePoste, InfoCotisation, Membre, Poste, Projet, TypeCotisation,
+  Annonce, Archive, Categorie, Commission, Cotisation, Decaissement, DocumentDahira, Evenement, HistoriquePoste, InfoCotisation, Lieu, Membre, Poste, Projet, TypeCotisation,
 } from './types';
 
 function dans(jours: number, h = 20, m = 0) {
@@ -122,12 +122,18 @@ export const projets: Omit<Projet, 'montant_collecte'>[] = [
   { id: 'p3', nom: 'Fulk du Ramadan', description: 'Contribution du Dahira au Fulk.', responsable: 'Aminata Sarr', statut: 'termine', objectif: 900000, montant_depense: 870000, date_debut: jourISO(-300), date_fin: jourISO(-200), a_la_une: false },
 ];
 
+/** Positions fictives, pour la démonstration seulement */
+export const lieux: Lieu[] = [
+  { id: 'l1', nom: 'Keur Serigne Bi (siège)', adresse: 'Guédiawaye', indications: 'Portail vert, en face de la boutique.', latitude: 14.7766, longitude: -17.3962, principal: true, ordre: 0 },
+  { id: 'l2', nom: 'Mosquée du quartier', adresse: 'Guédiawaye', indications: null, latitude: 14.7731, longitude: -17.3905, principal: false, ordre: 1 },
+];
+
 export const evenements: Omit<Evenement, 'nb_oui' | 'nb_non' | 'ma_reponse'>[] = [
-  { id: 'e1', titre: 'Réunion du bureau', type: 'reunion', debut: dans(4, 20, 30), lieu: 'Keur Serigne Bi', description: 'Ordre du jour : préparatifs du Magal, bilan financier des deux derniers mois.' },
-  { id: 'e2', titre: 'Kourel et récital de xassaïdes', type: 'religieux', debut: dans(2, 21), lieu: 'Keur Serigne Bi', description: 'Récital de xassaïdes par le kourel du Dahira, suivi d\'une causerie.' },
-  { id: 'e3', titre: 'Journée de collecte', type: 'collecte', debut: dans(14, 9), lieu: 'Guédiawaye', description: 'Collecte pour le projet Grand Magal.' },
-  { id: 'e4', titre: 'Ziar à Touba', type: 'sortie', debut: dans(23, 6), lieu: 'Départ : Keur Serigne Bi', description: 'Visite pieuse à Touba. Merci de confirmer votre présence.' },
-  { id: 'e6', titre: 'Set Setal de la mosquée', type: 'collecte', debut: dans(-8, 8), lieu: 'Mosquée du quartier', description: 'Journée de nettoyage.' },
+  { id: 'e1', titre: 'Réunion du bureau', type: 'reunion', debut: dans(4, 20, 30), lieu: null, lieu_id: 'l1', description: 'Ordre du jour : préparatifs du Magal, bilan financier des deux derniers mois.' },
+  { id: 'e2', titre: 'Kourel et récital de xassaïdes', type: 'religieux', debut: dans(2, 21), lieu: null, lieu_id: 'l1', description: 'Récital de xassaïdes par le kourel du Dahira, suivi d\'une causerie.' },
+  { id: 'e3', titre: 'Journée de collecte', type: 'collecte', debut: dans(14, 9), lieu: 'Guédiawaye', lieu_id: null, description: 'Collecte pour le projet Grand Magal.' },
+  { id: 'e4', titre: 'Ziar à Touba', type: 'sortie', debut: dans(23, 6), lieu: 'Départ : Keur Serigne Bi', lieu_id: 'l1', description: 'Visite pieuse à Touba. Merci de confirmer votre présence.' },
+  { id: 'e6', titre: 'Set Setal de la mosquée', type: 'collecte', debut: dans(-8, 8), lieu: null, lieu_id: 'l2', description: 'Journée de nettoyage.' },
 ];
 
 export const presences: { evenement_id: string; membre_id: string; reponse: boolean }[] = [];
@@ -146,8 +152,8 @@ export const documents: DocumentDahira[] = [
 ];
 
 export const infosCotisation: InfoCotisation[] = [
-  { id: 'i1', numero: '700000001', operateur: 'Wave', titulaire: 'Trésorier du Dahira' },
-  { id: 'i2', numero: '770000002', operateur: 'Orange Money', titulaire: 'Trésorier du Dahira' },
+  { id: 'i1', numero: '700000001', operateur: 'Wave', titulaire: 'Trésorier du Dahira', lien_paiement: null },
+  { id: 'i2', numero: '770000002', operateur: 'Orange Money', titulaire: 'Trésorier du Dahira', lien_paiement: null },
 ];
 
 export const cotisations: Cotisation[] = [];

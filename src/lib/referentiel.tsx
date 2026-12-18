@@ -13,7 +13,7 @@ interface RefCtx extends Referentiel {
   nomCategorie: (id: string | null | undefined) => string | null;
 }
 
-const VIDE: Referentiel = { postes: [], commissions: [], categories: [], types: [] };
+const VIDE: Referentiel = { postes: [], commissions: [], categories: [], types: [], lieux: [] };
 const Ctx = createContext<RefCtx | null>(null);
 
 export function ReferentielProvider({ children }: { children: ReactNode }) {

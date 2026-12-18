@@ -144,6 +144,8 @@ export interface Evenement {
   type: TypeEvenement;
   debut: string;
   lieu: string | null;
+  /** Lieu enregistré (Bureau > Lieux), avec sa position sur la carte */
+  lieu_id: string | null;
   description: string | null;
   nb_oui: number;
   nb_non: number;
@@ -199,6 +201,20 @@ export interface InfoCotisation {
   numero: string;
   operateur: string;
   titulaire: string;
+  /** Lien qui ouvre directement le paiement (ex. lien Wave Business) */
+  lien_paiement: string | null;
+}
+
+/* ----- Lieux ----- */
+export interface Lieu {
+  id: string;
+  nom: string;
+  adresse: string | null;
+  indications: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  principal: boolean;
+  ordre: number;
 }
 
 export interface DocumentDahira {

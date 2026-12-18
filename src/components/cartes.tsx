@@ -6,12 +6,17 @@ import { AVEC_REPONSE } from '../lib/api';
 import { dateLongue, fcfa, heure, pourcentage, relatif } from '../lib/format';
 import { Barre, DatePastille } from './ui';
 import { Mosquee } from './Mosquee';
+import { BoutonItineraire } from './Lieu';
+import { useReferentiel } from '../lib/referentiel';
+import { aUnePosition } from '../lib/carte';
 
 const CLASSE_TYPE = { reunion: 'badge-vert', religieux: 'badge-or', collecte: 'badge-terre', sortie: 'badge-bleu' } as const;
 
 export function CarteEvenement({ e, onRepondre, detail }: { e: Evenement; onRepondre?: (oui: boolean) => void; detail?: boolean }) {
   const passe = new Date(e.debut).getTime() < Date.now() - 3 * 3600 * 1000;
   const avecReponse = AVEC_REPONSE.includes(e.type);
+  const lieu = useReferentiel().lieux.find((l) => l.id === e.lieu_id) ?? null;
+  const nomLieu = e.lieu || lieu?.nom;
   return (
     <article className="carte">
       <div className="ligne ligne-haut">
@@ -24,11 +29,17 @@ export function CarteEvenement({ e, onRepondre, detail }: { e: Evenement; onRepo
           <h4 className="gras" style={{ marginTop: 6, fontSize: '1.02rem' }}>{e.titre}</h4>
           <p className="muted petit" style={{ marginTop: 2 }}>
             <Clock size={13} style={{ verticalAlign: -2 }} /> {detail ? `${dateLongue(e.debut)} à ` : ''}{heure(e.debut)}
-            {e.lieu && <> · <MapPin size={13} style={{ verticalAlign: -2 }} /> {e.lieu}</>}
+            {nomLieu && <> · <MapPin size={13} style={{ verticalAlign: -2 }} /> {nomLieu}</>}
           </p>
         </div>
       </div>
       {detail && e.description && <p className="muted petit mt12">{e.description}</p>}
+      {detail && !passe && aUnePosition(lieu) && (
+        <div className="ligne mt12">
+          {lieu.indications && <p className="tres-petit muted flex1">{lieu.indications}</p>}
+          <BoutonItineraire p={lieu} petit classe={`btn btn-clair${lieu.indications ? '' : ' btn-bloc'}`} />
+        </div>
+      )}
       {avecReponse && (
         <>
           {onRepondre && !passe && (

@@ -83,34 +83,60 @@ export default function GestionContenus() {
   );
 }
 
+/** Opérateurs proposés (on peut en écrire un autre) */
+const OPERATEURS = ['Wave', 'Orange Money', 'Free Money', 'Wizall'];
+const NB_MAX_NUMEROS = 5;
+type LigneNumero = { id: string; numero: string; operateur: string; titulaire: string; lien_paiement: string };
+
 /** Numéros officiels de cotisation (trésorerie) */
 export function NumerosOfficiels({ numeros, onChange }: { numeros: InfoCotisation[]; onChange: () => void }) {
   const { executer, enCours } = useAction();
-  const [lignes, setLignes] = useState(numeros.map((n) => ({ ...n, numero: telephoneLisible(n.numero) })));
+  const [lignes, setLignes] = useState<LigneNumero[]>(numeros.map((n) => ({ ...n, numero: telephoneLisible(n.numero), lien_paiement: n.lien_paiement ?? '' })));
+  const changer = (i: number, v: Partial<LigneNumero>) => setLignes(lignes.map((x, j) => (j === i ? { ...x, ...v } : x)));
 
   async function enregistrer(e: FormEvent) {
     e.preventDefault();
     const ok = await executer(async () => {
-      for (const l of lignes) await api.modifierInfoCotisation({ ...l, numero: l.numero.replace(/\D/g, '') });
+      for (const l of lignes) {
+        await api.modifierInfoCotisation({ ...l, id: l.id || undefined, numero: l.numero.replace(/\D/g, ''), operateur: l.operateur.trim(), titulaire: l.titulaire.trim(), lien_paiement: l.lien_paiement.trim() || null });
+      }
     }, 'Numéros enregistrés');
     if (ok) onChange();
+  }
+
+  async function retirer(i: number) {
+    const l = lignes[i];
+    if (!l.id) return setLignes(lignes.filter((_, j) => j !== i));
+    if (!confirm(`Retirer le numéro ${l.operateur} ${l.numero} ? Les membres ne le verront plus ; les paiements déjà faits restent dans l'historique.`)) return;
+    if (await executer(() => api.retirerInfoCotisation(l.id), 'Numéro retiré')) setLignes(lignes.filter((_, j) => j !== i));
   }
 
   return (
     <form className="carte" style={{ marginTop: 22 }} onSubmit={enregistrer}>
       <h3 className="gras" style={{ marginBottom: 4 }}>Numéros officiels de cotisation</h3>
-      <p className="tres-petit muted" style={{ marginBottom: 12 }}>Uniquement des comptes au nom du Dahira ou du bureau, jamais un compte personnel.</p>
+      <p className="tres-petit muted" style={{ marginBottom: 12 }}>Uniquement des comptes au nom du Dahira ou du bureau, jamais un compte personnel. Les membres voient ces numéros dans « Cotiser ».</p>
+      <datalist id="operateurs">{OPERATEURS.map((o) => <option key={o} value={o} />)}</datalist>
       {lignes.map((l, i) => (
-        <div key={l.id || i} className="deux-colonnes">
-          <label className="champ"><span>Opérateur</span><input className="input" value={l.operateur} onChange={(e) => setLignes(lignes.map((x, j) => j === i ? { ...x, operateur: e.target.value } : x))} required /></label>
-          <label className="champ"><span>Numéro</span><input className="input" inputMode="tel" value={l.numero} onChange={(e) => setLignes(lignes.map((x, j) => j === i ? { ...x, numero: e.target.value } : x))} required /></label>
-          <label className="champ" style={{ gridColumn: '1 / -1' }}><span>Titulaire</span><input className="input" value={l.titulaire} onChange={(e) => setLignes(lignes.map((x, j) => j === i ? { ...x, titulaire: e.target.value } : x))} required /></label>
-        </div>
+        <fieldset key={l.id || `n${i}`} className="bloc-numero">
+          <div className="deux-colonnes">
+            <label className="champ"><span>Opérateur</span><input className="input" list="operateurs" value={l.operateur} onChange={(e) => changer(i, { operateur: e.target.value })} placeholder="Wave" required /></label>
+            <label className="champ"><span>Numéro</span><input className="input" inputMode="tel" value={l.numero} onChange={(e) => changer(i, { numero: e.target.value })} placeholder="77 000 00 00" required /></label>
+          </div>
+          <label className="champ"><span>Titulaire du compte</span><input className="input" value={l.titulaire} onChange={(e) => changer(i, { titulaire: e.target.value })} placeholder="Dahira Tazawoudou Choubane" required /></label>
+          <label className="champ">
+            <span>Lien de paiement (facultatif)</span>
+            <input className="input" type="url" inputMode="url" pattern="https://.+" title="Le lien doit commencer par https://" value={l.lien_paiement} onChange={(e) => changer(i, { lien_paiement: e.target.value })} placeholder="https://pay.wave.com/m/…" />
+          </label>
+          <p className="tres-petit muted" style={{ marginBottom: 10 }}>
+            Si le compte est un compte marchand (Wave Business, par exemple), collez son lien de paiement : le membre aura un bouton « Payer avec {l.operateur.trim() || 'Wave'} » qui ouvre directement l'application. Sans lien, il copie le numéro.
+          </p>
+          <button type="button" className="btn btn-clair btn-petit" disabled={enCours} onClick={() => retirer(i)}><Trash2 size={15} /> Retirer ce numéro</button>
+        </fieldset>
       ))}
-      {lignes.length < 3 && (
-        <button type="button" className="btn btn-clair btn-petit" style={{ marginBottom: 14 }} onClick={() => setLignes([...lignes, { id: '', numero: '', operateur: '', titulaire: '' }])}>+ Ajouter un numéro</button>
+      {lignes.length < NB_MAX_NUMEROS && (
+        <button type="button" className="btn btn-clair btn-petit" style={{ marginBottom: 14 }} onClick={() => setLignes([...lignes, { id: '', numero: '', operateur: lignes.length ? '' : 'Wave', titulaire: '', lien_paiement: '' }])}>+ Ajouter un numéro</button>
       )}
-      <button className="btn btn-bloc" disabled={enCours}><Save size={17} /> Enregistrer les numéros</button>
+      <button className="btn btn-bloc" disabled={enCours || !lignes.length}><Save size={17} /> Enregistrer les numéros</button>
     </form>
   );
 }

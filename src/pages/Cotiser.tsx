@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, CircleCheck, Copy, HandCoins, Info, Paperclip, ReceiptText, Trash2 } from 'lucide-react';
+import { Check, CircleCheck, Copy, HandCoins, Info, Paperclip, ReceiptText, Smartphone, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useMoi } from '../lib/auth';
 import { useReferentiel } from '../lib/referentiel';
@@ -124,9 +124,16 @@ export default function Cotiser() {
                   <div className="operateur">{n.operateur}</div>
                   <div className="numero">{telephoneLisible(n.numero)}</div>
                   <div className="titulaire">Titulaire : {n.titulaire}</div>
-                  <button className="btn btn-verre btn-petit" onClick={() => copier(n.numero)}>
-                    {copie === n.numero ? <><Check size={16} /> Copié</> : <><Copy size={16} /> Copier le numéro</>}
-                  </button>
+                  <div className="actions-paiement">
+                    {n.lien_paiement && (
+                      <a className="btn btn-or btn-petit" href={n.lien_paiement} target="_blank" rel="noopener noreferrer">
+                        <Smartphone size={16} /> Payer avec {n.operateur}
+                      </a>
+                    )}
+                    <button className="btn btn-verre btn-petit" onClick={() => copier(n.numero)}>
+                      {copie === n.numero ? <><Check size={16} /> Copié</> : <><Copy size={16} /> Copier le numéro</>}
+                    </button>
+                  </div>
                 </div>
               ))}
               {!donnees!.numeros.length && <div className="carte"><Vide icone={Info} titre="Numéros bientôt disponibles" texte="Le trésorier n'a pas encore publié les numéros officiels." /></div>}
