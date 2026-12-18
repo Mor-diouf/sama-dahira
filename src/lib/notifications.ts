@@ -114,7 +114,7 @@ export async function activerNotifications() {
 /** Affiche tout de suite une notification sur ce téléphone, sans passer par le serveur */
 export async function notificationLocale() {
   const r = await enregistrement();
-  await r.showNotification('Notifications du Dahira', { body: 'Ce téléphone affiche bien les notifications.', icon: '/pwa-192.png', tag: 'essai-local', lang: 'fr' });
+  await r.showNotification('Notifications du Dahira', { body: 'Ce téléphone affiche bien les notifications.', icon: '/pwa-192.png', badge: '/badge-notification.png', tag: 'essai-local', lang: 'fr' });
 }
 
 /**

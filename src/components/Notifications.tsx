@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, BellOff, BellRing, CircleAlert, CircleCheck, Send, Share, X } from 'lucide-react';
+import { Bell, BellOff, BellRing, CircleAlert, CircleCheck, Download, Music, Play, Send, Share, X } from 'lucide-react';
 import {
   activerNotifications, desactiverNotifications, estIOS, estNavigateurIntegre, etatNotifications, notificationEssai, notificationLocale,
   type EtatNotifications,
@@ -56,7 +56,7 @@ function Essais() {
         setResultat({
           ok: envoyee,
           texte: envoyee
-            ? `Serveur : ${r}. La notification arrive dans quelques secondes.`
+            ? `Serveur : ${r}. La notification arrive dans quelques secondes. Si Chrome la marque « spam potentiel », touchez-la et autorisez ce site (pas « Se désabonner »).`
             : `Serveur : ${r}`,
         });
       }
@@ -90,6 +90,37 @@ function AideIPhone() {
       <li>Choisissez <b>« Sur l'écran d'accueil »</b>, puis <b>Ajouter</b>.</li>
       <li>Ouvrez l'application depuis sa nouvelle icône, revenez ici et activez les notifications.</li>
     </ol>
+  );
+}
+
+/**
+ * Son des notifications. Le site ne peut pas l'imposer : c'est Android qui le choisit, application par application.
+ * On propose donc le son du Dahira à télécharger, avec les étapes pour le choisir dans les réglages du téléphone.
+ */
+function SonNotifications() {
+  const [ouvert, setOuvert] = useState(false);
+  const ecouter = () => { new Audio('/son-dahira.wav').play().catch(() => undefined); };
+  return (
+    <div className="mt12" style={{ borderTop: '1px solid var(--bordure)', paddingTop: 12 }}>
+      <div className="ligne" style={{ gap: 8 }}>
+        <Music size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+        <span className="petit gras flex1">Son du Dahira</span>
+        <button className="btn btn-clair btn-petit" onClick={ecouter} aria-label="Écouter le son"><Play size={15} /> Écouter</button>
+        <a className="btn btn-clair btn-petit" href="/son-dahira.wav" download="Son du Dahira.wav" aria-label="Télécharger le son"><Download size={15} /></a>
+      </div>
+      <button className="lien mt8" onClick={() => setOuvert(!ouvert)}>{ouvert ? 'Masquer les étapes' : 'Mettre ce son pour les notifications du Dahira'}</button>
+      {ouvert && (
+        <ol className="etapes mt8">
+          <li>Touchez <Download size={13} style={{ verticalAlign: -2 }} /> pour télécharger le son.</li>
+          <li>
+            Ouvrez <b>Paramètres du téléphone › Applications</b>, puis <b>Tazawoudou</b> si l'application est installée
+            sur l'écran d'accueil, sinon <b>Chrome</b>.
+          </li>
+          <li>Touchez <b>Notifications</b>, puis la catégorie des notifications du Dahira (avec Chrome : <b>Sites</b> ou le nom du site).</li>
+          <li>Touchez <b>Son</b>, puis choisissez <b>« Son du Dahira »</b> (sur certains téléphones : <b>+</b> ou <b>« Depuis le stockage »</b>, dossier <b>Téléchargements</b>).</li>
+        </ol>
+      )}
+    </div>
   );
 }
 
@@ -128,6 +159,7 @@ export function CarteNotifications() {
       {etat === 'actif' && (
         <>
           <Essais />
+          {!estIOS() && <SonNotifications />}
           <button className="btn btn-clair btn-bloc mt12" onClick={desactiver} disabled={arret}><BellOff size={17} /> Désactiver sur ce téléphone</button>
         </>
       )}

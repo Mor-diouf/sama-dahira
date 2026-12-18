@@ -6,6 +6,9 @@ self.addEventListener('push', (event) => {
   const options = {
     body: m.texte || '',
     icon: '/pwa-192.png',
+    // Petite icône d'Android (barre d'état, en-tête de la notification) : silhouette blanche sur fond transparent,
+    // sinon Chrome met la sienne
+    badge: '/badge-notification.png',
     data: { url: m.url || '/' },
     tag: m.tag || undefined,
     renotify: !!m.tag,

@@ -116,6 +116,13 @@ async function deposerAffiche(f: File, dossier: 'evenements' | 'projets' | 'anno
   return chemin;
 }
 const versAnnonce = (a: Annonce): Annonce => ({ ...a, image: a.image ?? null, modifie_le: a.modifie_le ?? null, image_url: urlAffiche(a.image ?? null) });
+/**
+ * Demande au serveur d'envoyer tout de suite les notifications en attente (annonce, événement, paiement…).
+ * Sans réponse, la tâche programmée les envoie dans la minute : un échec ici ne bloque rien.
+ */
+function envoyerNotifications() {
+  sb().functions.invoke('notifier', { body: {} }).catch(() => undefined);
+}
 /** Retrait d'une ancienne affiche : un échec ne bloque pas l'action principale */
 async function retirerAffiche(chemin: string | null) {
   if (chemin) await sb().storage.from('affiches').remove([chemin]).catch(() => undefined);
@@ -310,7 +317,16 @@ const apiSupabase = {
   /** Met une notification d'essai dans la file, puis demande au serveur de l'envoyer tout de suite */
   async notificationEssai(): Promise<number> {
     const id = ok(await sb().rpc('notification_essai')) as number;
-    sb().functions.invoke('notifier', { body: {} }).catch(() => undefined);  // sinon la tâche programmée s'en charge
+    // Ici on attend la réponse : si le serveur d'envoi a un problème (clés, réglages), on l'affiche
+    const { error } = await sb().functions.invoke('notifier', { body: {} });
+    if (error) {
+      let raison = error.message;
+      try {
+        const j = await (error as { context?: Response }).context?.json();
+        if (j?.erreur) raison = j.erreur;
+      } catch { /* réponse illisible : on garde le message général */ }
+      throw new Error(`Le serveur d'envoi a répondu : ${raison}`);
+    }
     return id;
   },
   async resultatEssai(id: number): Promise<string | null> {
@@ -336,6 +352,7 @@ const apiSupabase = {
       } else {
         const m = membreCourant();
         ok(await sb().from('annonces').insert({ ...valeurs, auteur_id: m.id, auteur_nom: `${m.prenom} ${m.nom}` }));
+        envoyerNotifications();
       }
     } catch (e) {
       await retirerAffiche(nouvelle);
@@ -352,6 +369,7 @@ const apiSupabase = {
     const r = await sb().from('evenements').insert({ ...e, lieu: ouNull(e.lieu), affiche: chemin, position_le: e.latitude != null ? new Date().toISOString() : null });
     if (r.error) await retirerAffiche(chemin);
     ok(r);
+    envoyerNotifications();
   },
   /** Ajoute, remplace (fichier) ou retire (null) l'affiche d'un événement */
   async changerAfficheEvenement(e: Pick<Evenement, 'id' | 'affiche'>, affiche: File | null) {
@@ -363,6 +381,7 @@ const apiSupabase = {
   /** Position exacte d'un événement, envoyée par l'organisateur sur place (ou par le bureau) */
   async partagerPositionEvenement(id: string, p: { latitude: number; longitude: number }) {
     ok(await sb().rpc('partager_position_evenement', { p_id: id, p_latitude: p.latitude, p_longitude: p.longitude }));
+    envoyerNotifications();
   },
   async supprimerEvenement(e: Pick<Evenement, 'id' | 'affiche'>) {
     await supprimerLigne('evenements', e.id);
@@ -497,12 +516,14 @@ const apiSupabase = {
   },
   async validerCotisation(id: string, statut: StatutCotisation, note?: string) {
     ok(await sb().rpc('valider_cotisation', { p_id: id, p_statut: statut, p_note: note ?? null }));
+    envoyerNotifications();
   },
   async enregistrerPaiement(p: PaiementRecu) {
     ok(await sb().rpc('enregistrer_paiement', {
       p_membre: p.membre_id, p_montant: p.montant, p_date: p.date_paiement, p_type: p.type_id, p_projet: p.projet_id,
       p_moyen: p.moyen, p_reference: p.reference, p_note: p.note,
     }));
+    envoyerNotifications();
   },
   async lienRecu(path: string): Promise<string> {
     const r = ok(await sb().storage.from('recus').createSignedUrl(path, 3600)) as { signedUrl: string };
@@ -536,10 +557,12 @@ const apiSupabase = {
     return versDecaissement(ok(await sb().from('decaissements').select('*, pieces:pieces_decaissement(*)').eq('id', id).single()) as Decaissement);
   },
   async creerDecaissement(d: NouveauDecaissement): Promise<string> {
-    return ok(await sb().rpc('creer_decaissement', {
+    const id = ok(await sb().rpc('creer_decaissement', {
       p_montant: d.montant, p_date: d.date, p_motif: d.motif, p_beneficiaire: d.beneficiaire_id, p_beneficiaire_nom: d.beneficiaire_nom,
       p_commission: d.commission_id, p_projet: d.projet_id, p_moyen: d.moyen, p_autorise_par: d.autorise_par,
     })) as string;
+    envoyerNotifications();
+    return id;
   },
   async confirmerReception(id: string) { ok(await sb().rpc('confirmer_reception', { p_id: id })); },
   async ajouterPiece(id: string, f: File) {

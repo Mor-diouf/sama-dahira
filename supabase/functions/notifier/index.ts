@@ -11,8 +11,16 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 const URL_SUPABASE = Deno.env.get('SUPABASE_URL')!;
-const VAPID_PUBLIC = Deno.env.get('VAPID_PUBLIC_KEY') ?? '';
-const VAPID_PRIVATE = Deno.env.get('VAPID_PRIVATE_KEY') ?? '';
+/**
+ * Clé lue dans les Secrets, nettoyée des erreurs de copie courantes : espaces, retours à la ligne,
+ * guillemets, « = » final, ou le nom « VAPID_…_KEY » collé devant. Résultat en base64url sans « = ».
+ */
+const nettoyerCle = (v: string | undefined) => (v ?? '')
+  .replace(/^\s*["']?\s*VAPID_[A-Z_]*KEY\s*["']?\s*[=:]?\s*/i, '')
+  .replace(/[^A-Za-z0-9\-_+/]/g, '')
+  .replace(/\+/g, '-').replace(/\//g, '_');
+const VAPID_PUBLIC = nettoyerCle(Deno.env.get('VAPID_PUBLIC_KEY'));
+const VAPID_PRIVATE = nettoyerCle(Deno.env.get('VAPID_PRIVATE_KEY'));
 const VAPID_SUBJECT = Deno.env.get('VAPID_SUBJECT') || URL_SUPABASE;
 const FUSEAU = 'Africa/Dakar';
 
@@ -28,7 +36,8 @@ function versBase64Url(o: Uint8Array): string {
   return btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function depuisBase64Url(s: string): Uint8Array {
+function depuisBase64Url(brut: string): Uint8Array {
+  const s = brut.replace(/[^A-Za-z0-9\-_+/]/g, '');
   const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
   return Uint8Array.from(b, (c) => c.charCodeAt(0));
 }
@@ -281,10 +290,32 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
 };
 
+/** Vérifie les clés des Secrets : renvoie la raison du problème, ou null si tout va bien */
+function problemeCles(): string | null {
+  if (!VAPID_PUBLIC || !VAPID_PRIVATE) return 'Secrets VAPID_PUBLIC_KEY et VAPID_PRIVATE_KEY manquants';
+  try {
+    const pub = depuisBase64Url(VAPID_PUBLIC);
+    if (pub.length !== 65 || pub[0] !== 4) return `VAPID_PUBLIC_KEY invalide (${VAPID_PUBLIC.length} caractères, il en faut 87)`;
+  } catch {
+    return 'VAPID_PUBLIC_KEY illisible : recopiez-la depuis cles-notifications.txt';
+  }
+  try {
+    if (depuisBase64Url(VAPID_PRIVATE).length !== 32) return `VAPID_PRIVATE_KEY invalide (${VAPID_PRIVATE.length} caractères, il en faut 43)`;
+  } catch {
+    return 'VAPID_PRIVATE_KEY illisible : recopiez-la depuis cles-notifications.txt';
+  }
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST' && req.method !== 'GET') return new Response('Méthode non autorisée', { status: 405 });
-  if (!VAPID_PUBLIC || !VAPID_PRIVATE) return new Response('Secrets VAPID_PUBLIC_KEY et VAPID_PRIVATE_KEY manquants', { status: 500 });
+  const probleme = problemeCles();
+  if (probleme) {
+    // Les notifications restent dans la file : elles partiront une fois les clés corrigées
+    console.error(probleme);
+    return new Response(JSON.stringify({ erreur: probleme }), { status: 500, headers: { ...CORS, 'Content-Type': 'application/json' } });
+  }
 
   const admin = createClient(URL_SUPABASE, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
   try {
