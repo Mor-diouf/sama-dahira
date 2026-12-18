@@ -37,6 +37,12 @@ export default defineConfig({
             urlPattern: ({ url }) => url.hostname.endsWith('supabase.co') && url.pathname.startsWith('/rest/'),
             handler: 'NetworkFirst',
             options: { cacheName: 'supabase-data', networkTimeoutSeconds: 6, expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 7 } }
+          },
+          {
+            // Affiches : chaque fichier a un nom unique, on le garde dans le téléphone (économie de données)
+            urlPattern: ({ url }) => url.hostname.endsWith('supabase.co') && url.pathname.startsWith('/storage/v1/object/public/affiches/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'affiches', cacheableResponse: { statuses: [0, 200] }, expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 60 } }
           }
         ]
       }

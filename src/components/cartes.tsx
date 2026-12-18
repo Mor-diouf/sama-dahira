@@ -7,6 +7,7 @@ import { dateLongue, fcfa, heure, pourcentage, relatif } from '../lib/format';
 import { Barre, DatePastille } from './ui';
 import { Mosquee } from './Mosquee';
 import { BoutonItineraire } from './Lieu';
+import { VisionneuseAffiche } from './Affiche';
 import { useReferentiel } from '../lib/referentiel';
 import { aUnePosition } from '../lib/carte';
 
@@ -17,8 +18,17 @@ export function CarteEvenement({ e, onRepondre, detail }: { e: Evenement; onRepo
   const avecReponse = AVEC_REPONSE.includes(e.type);
   const lieu = useReferentiel().lieux.find((l) => l.id === e.lieu_id) ?? null;
   const nomLieu = e.lieu || lieu?.nom;
+  const [afficheOuverte, setAfficheOuverte] = useState(false);
   return (
     <article className="carte">
+      {e.affiche_url && (detail ? (
+        <>
+          <button type="button" className="affiche-carte" onClick={() => setAfficheOuverte(true)} aria-label={`Voir l'affiche : ${e.titre}`}>
+            <img src={e.affiche_url} alt="" loading="lazy" />
+          </button>
+          <VisionneuseAffiche url={e.affiche_url} titre={e.titre} ouvert={afficheOuverte} onFermer={() => setAfficheOuverte(false)} />
+        </>
+      ) : <img className="affiche-bandeau" src={e.affiche_url} alt="" loading="lazy" />)}
       <div className="ligne ligne-haut">
         <DatePastille iso={e.debut} passee={passe} />
         <div className="flex1">

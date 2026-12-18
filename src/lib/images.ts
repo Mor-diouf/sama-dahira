@@ -6,11 +6,14 @@
 const COTE_MAX = 1600;
 const QUALITE = 0.72;
 
-export async function compresserImage(fichier: File): Promise<File> {
+/** Réglages pour une affiche : elle contient du texte qui doit rester lisible */
+export const QUALITE_AFFICHE = { coteMax: 2048, qualite: 0.85 };
+
+export async function compresserImage(fichier: File, { coteMax = COTE_MAX, qualite = QUALITE } = {}): Promise<File> {
   if (!fichier.type.startsWith('image/') || fichier.type === 'image/gif') return fichier;
   try {
     const image = await createImageBitmap(fichier);
-    const echelle = Math.min(1, COTE_MAX / Math.max(image.width, image.height));
+    const echelle = Math.min(1, coteMax / Math.max(image.width, image.height));
     const largeur = Math.round(image.width * echelle);
     const hauteur = Math.round(image.height * echelle);
     const canvas = document.createElement('canvas');
@@ -22,7 +25,7 @@ export async function compresserImage(fichier: File): Promise<File> {
     ctx.fillRect(0, 0, largeur, hauteur);
     ctx.drawImage(image, 0, 0, largeur, hauteur);
     image.close();
-    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', QUALITE));
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', qualite));
     if (!blob || blob.size >= fichier.size) return fichier;
     const nom = fichier.name.replace(/\.[^.]+$/, '') + '.jpg';
     return new File([blob], nom, { type: 'image/jpeg' });

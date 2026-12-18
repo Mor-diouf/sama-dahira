@@ -147,6 +147,9 @@ export interface Evenement {
   /** Lieu enregistré (Bureau > Lieux), avec sa position sur la carte */
   lieu_id: string | null;
   description: string | null;
+  /** Chemin de l'affiche dans le stockage, et son adresse pour l'afficher */
+  affiche: string | null;
+  affiche_url: string | null;
   nb_oui: number;
   nb_non: number;
   ma_reponse: boolean | null;

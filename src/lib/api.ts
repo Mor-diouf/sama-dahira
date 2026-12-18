@@ -8,7 +8,7 @@ import type {
 import { droitsDuPoste } from './types';
 import { normaliserTelephone } from './format';
 import { montantPour, nbEcheances } from './cotisations';
-import { compresserImage } from './images';
+import { compresserImage, QUALITE_AFFICHE } from './images';
 
 export interface NouvelleCotisation {
   montant: number;
@@ -95,6 +95,20 @@ const versDecaissement = (d: Decaissement): Decaissement => ({
 });
 
 /** Remplace le texte vide par null avant l'envoi */
+/** Nom de fichier imprévisible pour une affiche (l'espace « affiches » est public) */
+const cheminAffiche = (f: File) => `evenements/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${extension(f)}`;
+const urlAffiche = (chemin: string | null) => (chemin ? sb().storage.from('affiches').getPublicUrl(chemin).data.publicUrl : null);
+async function deposerAffiche(f: File): Promise<string> {
+  const fichier = await compresserImage(f, QUALITE_AFFICHE);
+  if (!/^image\/(jpeg|png|webp)$/.test(fichier.type)) throw new Error('Format non pris en charge : choisissez une image JPEG, PNG ou WebP.');
+  const chemin = cheminAffiche(fichier);
+  ok(await sb().storage.from('affiches').upload(chemin, fichier, { contentType: fichier.type, cacheControl: '31536000', upsert: false }));
+  return chemin;
+}
+/** Retrait d'une ancienne affiche : un échec ne bloque pas l'action principale */
+async function retirerAffiche(chemin: string | null) {
+  if (chemin) await sb().storage.from('affiches').remove([chemin]).catch(() => undefined);
+}
 const ouNull = (s: string | null | undefined) => (s && s.trim() ? s.trim() : null);
 
 /* ===================================================================== */
@@ -181,7 +195,8 @@ const apiSupabase = {
   async evenements(): Promise<Evenement[]> {
     const depuis = new Date();
     depuis.setFullYear(depuis.getFullYear() - 1);
-    const evts = ok(await sb().from('evenements').select('id,titre,type,debut,lieu,lieu_id,description').gte('debut', depuis.toISOString()).order('debut')) as Omit<Evenement, 'nb_oui' | 'nb_non' | 'ma_reponse'>[];
+    const lignes = ok(await sb().from('evenements').select('id,titre,type,debut,lieu,lieu_id,description,affiche').gte('debut', depuis.toISOString()).order('debut')) as Omit<Evenement, 'nb_oui' | 'nb_non' | 'ma_reponse' | 'affiche_url'>[];
+    const evts = lignes.map((e) => ({ ...e, affiche_url: urlAffiche(e.affiche) }));
     const ids = evts.filter((e) => AVEC_REPONSE.includes(e.type)).map((e) => e.id);
     if (!ids.length) return evts.map((e) => ({ ...e, nb_oui: 0, nb_non: 0, ma_reponse: null }));
     const [comptes, miennes] = await Promise.all([
@@ -244,8 +259,23 @@ const apiSupabase = {
     ok(await sb().from('annonces').insert({ ...a, auteur_id: m.id, auteur_nom: `${m.prenom} ${m.nom}` }));
   },
   async supprimerAnnonce(id: string) { ok(await sb().from('annonces').delete().eq('id', id)); },
-  async creerEvenement(e: NouvelEvenement) { ok(await sb().from('evenements').insert({ ...e, lieu: ouNull(e.lieu) })); },
-  async supprimerEvenement(id: string) { ok(await sb().from('evenements').delete().eq('id', id)); },
+  async creerEvenement(e: NouvelEvenement, affiche: File | null = null) {
+    const chemin = affiche ? await deposerAffiche(affiche) : null;
+    const r = await sb().from('evenements').insert({ ...e, lieu: ouNull(e.lieu), affiche: chemin });
+    if (r.error) await retirerAffiche(chemin);
+    ok(r);
+  },
+  /** Ajoute, remplace (fichier) ou retire (null) l'affiche d'un événement */
+  async changerAfficheEvenement(e: Pick<Evenement, 'id' | 'affiche'>, affiche: File | null) {
+    const chemin = affiche ? await deposerAffiche(affiche) : null;
+    const r = await sb().from('evenements').update({ affiche: chemin }).eq('id', e.id);
+    if (r.error) { await retirerAffiche(chemin); ok(r); }
+    await retirerAffiche(e.affiche);
+  },
+  async supprimerEvenement(e: Pick<Evenement, 'id' | 'affiche'>) {
+    ok(await sb().from('evenements').delete().eq('id', e.id));
+    await retirerAffiche(e.affiche);
+  },
   async enregistrerProjet(p: NouveauProjet) {
     const { id, ...valeurs } = p;
     if (valeurs.a_la_une) ok(await sb().from('projets').update({ a_la_une: false }).eq('a_la_une', true));
@@ -546,7 +576,7 @@ const apiDemo: typeof apiSupabase = {
     return [...demo.evenements].sort((a, b) => a.debut.localeCompare(b.debut)).map((e) => {
       const p = demo.presences.filter((x) => x.evenement_id === e.id);
       const mienne = p.find((x) => x.membre_id === moi?.id);
-      return { ...e, nb_oui: p.filter((x) => x.reponse).length, nb_non: p.filter((x) => !x.reponse).length, ma_reponse: mienne ? mienne.reponse : null };
+      return { ...e, affiche_url: e.affiche, nb_oui: p.filter((x) => x.reponse).length, nb_non: p.filter((x) => !x.reponse).length, ma_reponse: mienne ? mienne.reponse : null };
     });
   },
   async repondrePresence(evenementId, reponse) {
@@ -607,8 +637,16 @@ const apiDemo: typeof apiSupabase = {
     demo.annonces.push({ ...a, id: nouvelId(), auteur_nom: `${m.prenom} ${m.nom}`, publie_le: new Date().toISOString() });
   },
   async supprimerAnnonce(id) { await pause(); demo.annonces.splice(demo.annonces.findIndex((a) => a.id === id), 1); },
-  async creerEvenement(e) { await pause(); demo.evenements.push({ ...e, lieu: e.lieu.trim() || null, id: nouvelId() }); },
-  async supprimerEvenement(id) { await pause(); demo.evenements.splice(demo.evenements.findIndex((e) => e.id === id), 1); },
+  async creerEvenement(e, affiche = null) {
+    await pause();
+    const chemin = affiche ? URL.createObjectURL(await compresserImage(affiche, QUALITE_AFFICHE)) : null;
+    demo.evenements.push({ ...e, lieu: e.lieu.trim() || null, affiche: chemin, id: nouvelId() });
+  },
+  async changerAfficheEvenement(e, affiche) {
+    await pause();
+    demo.evenements.find((x) => x.id === e.id)!.affiche = affiche ? URL.createObjectURL(await compresserImage(affiche, QUALITE_AFFICHE)) : null;
+  },
+  async supprimerEvenement(e) { await pause(); demo.evenements.splice(demo.evenements.findIndex((x) => x.id === e.id), 1); },
   async enregistrerProjet(p) {
     await pause();
     if (p.a_la_une) demo.projets.forEach((x) => { x.a_la_une = false; });
