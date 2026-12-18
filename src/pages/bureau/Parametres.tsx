@@ -11,8 +11,9 @@ import {
 } from '../../lib/types';
 import { Erreur, Feuille, Squelettes, Vide } from '../../components/ui';
 import { ChoixMembre } from '../../components/ChoixMembre';
+import ReglagesRappels from './ReglagesRappels';
 
-type Section = 'bureau' | 'commissions' | 'cotisations' | 'historique';
+type Section = 'bureau' | 'commissions' | 'cotisations' | 'rappels' | 'historique';
 const DROITS: Droit[] = ['membres', 'publication', 'finances', 'tresorerie', 'parametres'];
 const COLONNE: Record<Droit, keyof Poste> = {
   membres: 'droit_membres', publication: 'droit_publication', finances: 'droit_finances', tresorerie: 'droit_tresorerie', parametres: 'droit_parametres',
@@ -36,16 +37,18 @@ export default function Parametres() {
   return (
     <>
       <Demarrage membres={membres} numeros={donnees!.numeros.length} />
-      <div className="segments segments-grille mt16" style={{ gridTemplateColumns: '1fr 1fr' }}>
+      <div className="segments segments-grille mt16">
         <button className={section === 'bureau' ? 'actif' : ''} onClick={() => setSection('bureau')}>Bureau</button>
         <button className={section === 'commissions' ? 'actif' : ''} onClick={() => setSection('commissions')}>Commissions</button>
         <button className={section === 'cotisations' ? 'actif' : ''} onClick={() => setSection('cotisations')}>Cotisations</button>
+        <button className={section === 'rappels' ? 'actif' : ''} onClick={() => setSection('rappels')}>Rappels</button>
         <button className={section === 'historique' ? 'actif' : ''} onClick={() => setSection('historique')}>Historique</button>
       </div>
       <div className="mt16">
         {section === 'bureau' && <SectionBureau membres={membres} onMembre={remplacer} />}
         {section === 'commissions' && <SectionCommissions membres={membres} onChange={recharger} />}
         {section === 'cotisations' && <SectionCotisations />}
+        {section === 'rappels' && <ReglagesRappels />}
         {section === 'historique' && <SectionHistorique />}
       </div>
     </>

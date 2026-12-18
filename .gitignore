@@ -10,3 +10,6 @@ scripts/membres.csv
 
 *.tsbuildinfo
 scripts/nouveau-bureau.csv
+
+# Clés secrètes des notifications (à copier dans Supabase, jamais dans git)
+cles-notifications.txt

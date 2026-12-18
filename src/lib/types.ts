@@ -365,3 +365,16 @@ export interface Recu extends Cotisation {
   membre_nom: string;
   objet: string;
 }
+
+/* ----- Notifications ----- */
+export interface ReglagesNotifications {
+  /** Heure d'envoi des rappels (heure du Sénégal) */
+  heure_envoi: number;
+  veille_actif: boolean;
+  hebdo_actif: boolean;
+  /** 1 = lundi … 5 = vendredi … 7 = dimanche */
+  hebdo_jour: number;
+  /** Heure du Dahira, affichée dans le rappel (« 21:00 ») */
+  hebdo_heure: string | null;
+  retard_actif: boolean;
+}

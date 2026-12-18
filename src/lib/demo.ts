@@ -3,7 +3,7 @@
  * Les dates sont calculées à partir d'aujourd'hui pour que la démo reste toujours à jour.
  */
 import type {
-  Annonce, Archive, Categorie, Commission, Cotisation, Decaissement, DocumentDahira, Evenement, HistoriquePoste, InfoCotisation, Lieu, Membre, Poste, Projet, TypeCotisation,
+  Annonce, Archive, Categorie, Commission, Cotisation, Decaissement, DocumentDahira, Evenement, HistoriquePoste, InfoCotisation, Lieu, Membre, ReglagesNotifications, Poste, Projet, TypeCotisation,
 } from './types';
 
 function dans(jours: number, h = 20, m = 0) {
@@ -199,3 +199,7 @@ export const decaissements: Decaissement[] = [
   bon({ id: 'bd2', numero: `BD-${an}-0002`, montant: 75000, motif: 'Café et berndé du Grand Magal', beneficiaire_nom: 'Fatou Diop', beneficiaire_id: 'm-fatou', commission_id: co('Café gui'), projet_id: 'p1', date_decaissement: jourISO(-3), cree_le: dans(-3) }),
   bon({ id: 'bd3', numero: `BD-${an}-0003`, montant: 300000, motif: 'Contribution du Dahira au Fulk', beneficiaire_nom: 'Comité d\u2019organisation du Fulk', projet_id: 'p3', moyen: 'Wave', autorise_par_nom: 'Cheikh Mbacké', date_decaissement: jourISO(-2), cree_le: dans(-2) }),
 ];
+
+export const reglagesNotifications: ReglagesNotifications = {
+  heure_envoi: 10, veille_actif: true, hebdo_actif: true, hebdo_jour: 5, hebdo_heure: '21:00', retard_actif: true,
+};

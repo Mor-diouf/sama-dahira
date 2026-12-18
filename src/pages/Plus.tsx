@@ -9,6 +9,7 @@ import { accesBureau, LIBELLE_RESPONSABILITE } from '../lib/types';
 import { useReferentiel } from '../lib/referentiel';
 import { DAHIRA } from '../config';
 import { EnTete } from '../components/ui';
+import { CarteNotifications } from '../components/Notifications';
 
 type InstallEvent = Event & { prompt: () => Promise<void> };
 
@@ -52,6 +53,10 @@ export default function Plus() {
           <span className="petit">J'accepte que mon numéro soit visible par les membres dans l'annuaire</span>
         </label>
       </div>
+
+      <section className="section">
+        <CarteNotifications />
+      </section>
 
       <section className="section">
         <div className="menu-liste">

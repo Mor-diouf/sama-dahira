@@ -2,7 +2,7 @@ import { supabase, MODE_DEMO } from './supabase';
 import * as demo from './demo';
 import type {
   Annonce, Archive, Categorie, Commission, Cotisation, Decaissement, DocumentDahira, DocumentVerifie, Evenement, FicheMembreSaisie,
-  HistoriquePoste, InfoCotisation, LigneJournal, Lieu, Membre, MembreGestion, Moi, PieceJustificative, Poste, Projet, Recu, Situation,
+  HistoriquePoste, InfoCotisation, LigneJournal, Lieu, Membre, MembreGestion, Moi, PieceJustificative, Poste, Projet, Recu, ReglagesNotifications, Situation,
   SoldeCaisse, StatutCotisation, TypeCotisation, TypeDocument, TypeEvenement,
 } from './types';
 import { droitsDuPoste } from './types';
@@ -258,6 +258,18 @@ const apiSupabase = {
   },
   async changerVisibilite(visible: boolean) {
     ok(await sb().rpc('changer_visibilite', { p_visible: visible }));
+  },
+
+  /* ----- Notifications ----- */
+  async enregistrerAbonnement(a: { endpoint: string; p256dh: string; auth: string }) {
+    ok(await sb().rpc('enregistrer_abonnement', { p_endpoint: a.endpoint, p_p256dh: a.p256dh, p_auth: a.auth }));
+  },
+  async retirerAbonnement(endpoint: string) { ok(await sb().rpc('retirer_abonnement', { p_endpoint: endpoint })); },
+  async reglagesNotifications(): Promise<ReglagesNotifications> {
+    return ok(await sb().from('reglages_notifications').select('heure_envoi,veille_actif,hebdo_actif,hebdo_jour,hebdo_heure,retard_actif').eq('id', 1).single()) as ReglagesNotifications;
+  },
+  async enregistrerReglagesNotifications(r: ReglagesNotifications) {
+    ok(await sb().from('reglages_notifications').update({ ...r, hebdo_heure: ouNull(r.hebdo_heure) }).eq('id', 1));
   },
 
   /* ----- Bureau : publication ----- */
@@ -644,6 +656,14 @@ const apiDemo: typeof apiSupabase = {
     await pause();
     const i = demo.cotisations.findIndex((c) => c.id === id && c.statut === 'en_attente');
     if (i >= 0) demo.cotisations.splice(i, 1);
+  },
+  async enregistrerAbonnement() { await pause(); },
+  async retirerAbonnement() { await pause(); },
+  async reglagesNotifications() { await pause(); return { ...demo.reglagesNotifications }; },
+  async enregistrerReglagesNotifications(r) {
+    await pause();
+    exigerDemo('parametres');
+    Object.assign(demo.reglagesNotifications, r, { hebdo_heure: r.hebdo_heure?.trim() || null });
   },
   async changerVisibilite(visible) {
     await pause();

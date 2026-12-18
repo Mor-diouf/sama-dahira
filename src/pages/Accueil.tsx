@@ -12,6 +12,7 @@ import { DAHIRA } from '../config';
 import { CarteAnnonce, CarteEvenement, CarteProjet } from '../components/cartes';
 import { Feuille, Squelettes, Vide } from '../components/ui';
 import { BoutonItineraire, FicheLieu } from '../components/Lieu';
+import { InvitationNotifications } from '../components/Notifications';
 import { useReferentiel } from '../lib/referentiel';
 import { aUnePosition } from '../lib/carte';
 import type { Lieu } from '../lib/types';
@@ -59,6 +60,8 @@ export default function Accueil() {
         <Link to="/archives" className="raccourci"><span className="raccourci-icone"><Archive size={20} /></span>Archives</Link>
         <Link to="/documents" className="raccourci"><span className="raccourci-icone"><FileText size={20} /></span>Documents</Link>
       </nav>
+
+      <InvitationNotifications />
 
       {!!donnees?.aConfirmer.length && (
         <Link to="/bons" className="encadre" style={{ marginTop: 16, textDecoration: 'none', color: 'inherit' }}>

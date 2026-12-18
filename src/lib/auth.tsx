@@ -4,6 +4,7 @@ import { api, definirMembreCourant } from './api';
 import { DEMO_PROFILS } from './demo';
 import { normaliserTelephone } from './format';
 import { DOMAINE_IDENTIFIANT } from '../config';
+import { oublierCeTelephone } from './notifications';
 import type { Moi } from './types';
 
 export type ProfilDemo = keyof typeof DEMO_PROFILS;
@@ -73,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (MODE_DEMO) {
       try { localStorage.removeItem(CLE_DEMO); } catch { /* ignoré */ }
     } else {
+      await oublierCeTelephone();
       await supabase!.auth.signOut();
     }
     appliquer(null);

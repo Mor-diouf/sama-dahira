@@ -1,9 +1,11 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useEffect } from 'react';
 import { CalendarDays, HandCoins, House, LayoutGrid, Sprout } from 'lucide-react';
+import { synchroniserNotifications } from '../lib/notifications';
 
 export function Layout() {
   const { pathname } = useLocation();
+  useEffect(() => { synchroniserNotifications(); }, []);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);

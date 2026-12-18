@@ -14,6 +14,13 @@ export const DAHIRA = {
 };
 
 /**
+ * Clé publique des notifications (VAPID). Elle peut être publiée sans risque.
+ * Sa clé privée se trouve dans les secrets de la fonction Supabase « notifier ».
+ * Si vous la changez, chaque membre devra réactiver les notifications.
+ */
+export const CLE_PUBLIQUE_NOTIFICATIONS = 'BDbc2vMzdjv3qrI2i-DxjrnxyWR1u9-mBC0iwHNkpjjKqaqaKOF0D-9lVuKHt1LQQO3ECYfzDrrbZjJ8ARVBSEE';
+
+/**
  * Domaine technique utilisé pour transformer un numéro de téléphone en identifiant Supabase.
  * Il doit être identique dans scripts/import-membres.mjs. Aucun e-mail n'est envoyé.
  */

@@ -22,7 +22,8 @@ Sans accès Supabase, l'application démarre en **mode démonstration** avec des
    puis `supabase/migrations/004_caisse.sql` (caisse, bons de décaissement, reçus),
    puis `supabase/migrations/005_lieux_paiement.sql` (lieux du Dahira avec leur position, liens de paiement),
    puis `supabase/migrations/006_affiches.sql` (affiches des événements),
-   puis `supabase/migrations/007_affiches_projets.sql` (affiches des projets).
+   puis `supabase/migrations/007_affiches_projets.sql` (affiches des projets),
+   puis `supabase/migrations/008_notifications.sql` (notifications ; voir la section « Notifications » plus bas).
 3. Facultatif : exécutez `supabase/seed.sql` après avoir remplacé les numéros par ceux des comptes officiels.
 4. Dans **Authentication > Sign In / Providers**, désactivez « Allow new users to sign up ». Seul le bureau crée les comptes.
 5. Copiez `.env.example` en `.env.local` et collez l'URL du projet, la clé `anon` et la clé `service_role` (Project Settings > API).
@@ -91,6 +92,23 @@ Les droits sont vérifiés dans la base de données et dans la fonction serveur,
 - Chaque cotisation confirmée reçoit un **reçu** numéroté `RC-AAAA-0001`, que le membre ouvre depuis la page Cotiser.
 - Bons et reçus s'impriment ou s'enregistrent en PDF (logo, montant en lettres, validations datées, cadre pour le cachet). Leur **code QR** ouvre une page de vérification : un document modifié ou inventé est repéré.
 - Les photos (reçus et factures) sont réduites avant l'envoi pour économiser l'espace de stockage.
+
+## Notifications
+
+Les membres activent les notifications dans **Plus › Notifications** (sur iPhone, l'application doit d'abord être ajoutée à l'écran d'accueil).
+La base remplit une file d'attente (annonce, événement, paiement confirmé ou rejeté, bon remis) et la fonction `notifier` l'envoie.
+Les rappels (veille d'un événement, Dahira de la semaine, cotisations à régler) se règlent dans **Bureau › Paramètres › Rappels**.
+
+Mise en place, une seule fois :
+
+1. Exécutez `supabase/migrations/008_notifications.sql`.
+2. Créez la fonction **notifier** (Edge Functions › Deploy a new function › Via Editor) avec le contenu de
+   `supabase/functions/notifier/index.ts`, puis désactivez **Verify JWT** dans ses réglages.
+3. Dans **Edge Functions › Secrets**, ajoutez `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` (fichier local `cles-notifications.txt`,
+   jamais publié) et, si vous voulez, `VAPID_SUBJECT` (adresse du site). La clé publique doit être la même que dans `src/config.ts`.
+4. Exécutez `supabase/cron_notifications.sql` après y avoir remplacé `VOTRE-PROJET`.
+
+Les notifications ne fonctionnent pas avec `npm run dev` (pas de service worker) : testez sur le site en ligne.
 
 ## Mettre en ligne
 
