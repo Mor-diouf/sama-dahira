@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Clock, MapPin, Megaphone, Star, User, X } from 'lucide-react';
+import { Check, Clock, MapPin, MapPinned, Megaphone, Star, User, X } from 'lucide-react';
 import type { Annonce, Evenement, Projet } from '../lib/types';
 import { LIBELLE_STATUT_PROJET, LIBELLE_TYPE_EVT } from '../lib/types';
 import { AVEC_REPONSE } from '../lib/api';
@@ -9,15 +9,25 @@ import { Mosquee } from './Mosquee';
 import { BoutonItineraire } from './Lieu';
 import { VisionneuseAffiche } from './Affiche';
 import { useReferentiel } from '../lib/referentiel';
-import { aUnePosition } from '../lib/carte';
+import { positionEvenement } from '../lib/carte';
+import { useMoi } from '../lib/auth';
 
 const CLASSE_TYPE = { reunion: 'badge-vert', religieux: 'badge-or', collecte: 'badge-terre', sortie: 'badge-bleu' } as const;
 
-export function CarteEvenement({ e, onRepondre, detail }: { e: Evenement; onRepondre?: (oui: boolean) => void; detail?: boolean }) {
+export function CarteEvenement({ e, onRepondre, detail, onPartagerPosition }: {
+  e: Evenement; onRepondre?: (oui: boolean) => void; detail?: boolean;
+  /** Affiche « Partager la position » à l'organisateur et au bureau */
+  onPartagerPosition?: () => void;
+}) {
   const passe = new Date(e.debut).getTime() < Date.now() - 3 * 3600 * 1000;
   const avecReponse = AVEC_REPONSE.includes(e.type);
+  const moi = useMoi();
   const lieu = useReferentiel().lieux.find((l) => l.id === e.lieu_id) ?? null;
-  const nomLieu = e.lieu || lieu?.nom;
+  const nomLieu = e.lieu || lieu?.nom || (e.organisateur_nom ? `Chez ${e.organisateur_nom}` : null);
+  const position = positionEvenement(e, lieu);
+  const jeLOrganise = !!e.organisateur_id && e.organisateur_id === moi.id;
+  // Le bureau peut indiquer ou corriger une position propre à l'événement (pas celle d'un lieu enregistré)
+  const peutPartager = !!onPartagerPosition && (jeLOrganise || (moi.droits.publication && (!position || e.latitude != null)));
   const [afficheOuverte, setAfficheOuverte] = useState(false);
   return (
     <article className="carte">
@@ -44,11 +54,19 @@ export function CarteEvenement({ e, onRepondre, detail }: { e: Evenement; onRepo
         </div>
       </div>
       {detail && e.description && <p className="muted petit mt12">{e.description}</p>}
-      {detail && !passe && aUnePosition(lieu) && (
+      {detail && !passe && position && (
         <div className="ligne mt12">
-          {lieu.indications && <p className="tres-petit muted flex1">{lieu.indications}</p>}
-          <BoutonItineraire p={lieu} petit classe={`btn btn-clair${lieu.indications ? '' : ' btn-bloc'}`} />
+          {!e.latitude && lieu?.indications && <p className="tres-petit muted flex1">{lieu.indications}</p>}
+          <BoutonItineraire p={position} petit classe={`btn btn-clair${!e.latitude && lieu?.indications ? '' : ' btn-bloc'}`} />
         </div>
+      )}
+      {detail && !passe && !position && e.organisateur_nom && !jeLOrganise && (
+        <p className="tres-petit muted mt12"><MapPinned size={13} style={{ verticalAlign: -2 }} /> {e.organisateur_nom} partagera bientôt la position exacte.</p>
+      )}
+      {!passe && peutPartager && (detail || (jeLOrganise && !position)) && (
+        <button type="button" className={`btn btn-petit btn-bloc mt8 ${position ? 'btn-clair' : 'btn-or'}`} onClick={(ev) => { ev.preventDefault(); onPartagerPosition!(); }}>
+          <MapPinned size={15} /> {position ? 'Corriger la position' : jeLOrganise ? 'Vous organisez : partager la position' : 'Indiquer la position exacte'}
+        </button>
       )}
       {avecReponse && (
         <>

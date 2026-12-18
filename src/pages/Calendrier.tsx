@@ -5,6 +5,7 @@ import { useAction, useDonnees } from '../lib/hooks';
 import { memeJour } from '../lib/format';
 import { LIBELLE_TYPE_EVT, type Evenement, type TypeEvenement } from '../lib/types';
 import { CarteEvenement } from '../components/cartes';
+import { FeuillePosition } from '../components/PartagePosition';
 import { EnTete, Erreur, Squelettes, Vide } from '../components/ui';
 
 const JOURS = ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'];
@@ -16,6 +17,7 @@ export default function Calendrier() {
   const [vue, setVue] = useState<'liste' | 'mois'>('liste');
   const [mois, setMois] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [jour, setJour] = useState<Date>(() => new Date());
+  const [aPositionner, setAPositionner] = useState<Evenement | null>(null);
 
   async function repondre(e: Evenement, oui: boolean) {
     const avant = donnees;
@@ -55,7 +57,7 @@ export default function Calendrier() {
         : erreur ? <Erreur message={erreur} onReessayer={recharger} />
         : vue === 'liste' ? (
           <div className="pile mt16">
-            {aVenir.length ? aVenir.map((e) => <CarteEvenement key={e.id} e={e} detail onRepondre={(oui) => repondre(e, oui)} />)
+            {aVenir.length ? aVenir.map((e) => <CarteEvenement key={e.id} e={e} detail onRepondre={(oui) => repondre(e, oui)} onPartagerPosition={() => setAPositionner(e)} />)
               : <Vide icone={CalendarX2} titre="Aucun événement à venir" />}
           </div>
         ) : (
@@ -90,11 +92,12 @@ export default function Calendrier() {
               <h3 style={{ textTransform: 'capitalize' }}>{jour.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
             </div>
             <div className="pile">
-              {evtsDuJour.length ? evtsDuJour.map((e) => <CarteEvenement key={e.id} e={e} detail onRepondre={(oui) => repondre(e, oui)} />)
+              {evtsDuJour.length ? evtsDuJour.map((e) => <CarteEvenement key={e.id} e={e} detail onRepondre={(oui) => repondre(e, oui)} onPartagerPosition={() => setAPositionner(e)} />)
                 : <p className="muted petit">Aucun événement ce jour-là.</p>}
             </div>
           </>
         )}
+      <FeuillePosition evt={aPositionner} onFermer={() => setAPositionner(null)} onFait={() => { setAPositionner(null); recharger(); }} />
     </>
   );
 }

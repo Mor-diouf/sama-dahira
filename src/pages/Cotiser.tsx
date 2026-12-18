@@ -1,12 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, CircleCheck, Copy, HandCoins, Info, Paperclip, ReceiptText, Smartphone, Trash2 } from 'lucide-react';
+import { Check, CircleCheck, Copy, ExternalLink, HandCoins, Info, Paperclip, ReceiptText, Smartphone, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useMoi } from '../lib/auth';
 import { useReferentiel } from '../lib/referentiel';
 import { montantPour, parMembre, retardEnEcheances } from '../lib/cotisations';
 import { useAction, useDonnees, useToast } from '../lib/hooks';
 import { aujourdhuiISO, dateCourte, fcfa, telephoneLisible } from '../lib/format';
+import { garderBrouillon, lienAvecMontant, lireBrouillon, oublierBrouillon } from '../lib/paiement';
 import { BadgeStatut, EnTete, Erreur, Feuille, Squelettes, Vide } from '../components/ui';
 
 const MONTANTS = [1000, 2000, 5000, 10000, 25000];
@@ -31,6 +32,25 @@ export default function Cotiser() {
   const [moyen, setMoyen] = useState('');
   const [reference, setReference] = useState('');
   const [fichier, setFichier] = useState<File | null>(null);
+  /** Le membre est parti payer dans Wave : on l'invite ensuite à envoyer sa déclaration */
+  const [parti, setParti] = useState(false);
+  const champReference = useRef<HTMLInputElement>(null);
+
+  // Lien de paiement du moyen choisi (le premier numéro de cet opérateur qui en a un)
+  const lienDuMoyen = donnees?.numeros.find((n) => n.operateur === moyen && n.lien_paiement)?.lien_paiement ?? null;
+  const montantNombre = Number(montant.replace(/\s/g, ''));
+
+  // Retour de Wave alors que le téléphone avait fermé l'application : on rouvre la déclaration
+  const repris = useRef(false);
+  useEffect(() => {
+    if (!donnees || repris.current) return;
+    repris.current = true;
+    const b = lireBrouillon();
+    if (!b) return;
+    setMontant(b.montant); setObjet(b.objet); setMoyen(b.moyen); setDate(b.date);
+    setReference(''); setFichier(null); setParti(true); setOuvert(true);
+    toast(`Paiement ${b.moyen} terminé ? Envoyez maintenant votre déclaration.`);
+  }, [donnees, toast]);
 
   async function copier(numero: string) {
     try {
@@ -43,14 +63,14 @@ export default function Cotiser() {
     }
   }
 
-  function ouvrir() {
+  function ouvrir(operateur?: string) {
     // Par défaut : la première cotisation en retard, sinon le projet à la une
     const retard = donnees?.situation?.lignes.find((l) => l.du > l.paye);
     const une = donnees?.projets.find((p) => p.a_la_une);
     const o = retard ? `t:${retard.type_id}` : typesActifs[0] ? `t:${typesActifs[0].id}` : une ? `p:${une.id}` : '';
     setObjet(o); proposer(o);
     setDate(aujourdhuiISO());
-    setMoyen(donnees?.numeros[0]?.operateur ?? ''); setReference(''); setFichier(null);
+    setMoyen(operateur ?? donnees?.numeros[0]?.operateur ?? ''); setReference(''); setFichier(null); setParti(false);
     setOuvert(true);
   }
 
@@ -60,6 +80,18 @@ export default function Cotiser() {
     const l = donnees?.situation?.lignes.find((x) => x.type_id === t.id);
     const reste = l ? Math.max(0, l.du - l.paye - l.en_attente) : 0;
     setMontant(String(reste || montantPour(t, moi)));
+  }
+
+  /** Ouvre Wave avec le montant déjà rempli, et garde le formulaire pour le retour */
+  function payer(e: MouseEvent) {
+    if (!montantNombre || montantNombre <= 0) {
+      e.preventDefault();
+      return toast('Indiquez d\'abord le montant.', true);
+    }
+    garderBrouillon({ montant, objet, moyen, date });
+    setParti(true);
+    // Au retour dans l'application, le champ de la référence est prêt
+    setTimeout(() => champReference.current?.scrollIntoView({ block: 'center' }), 600);
   }
 
   async function declarer(e: FormEvent) {
@@ -74,7 +106,7 @@ export default function Cotiser() {
       }),
       'Merci ! Votre cotisation est en attente de confirmation.',
     );
-    if (ok) { setOuvert(false); recharger(); }
+    if (ok) { oublierBrouillon(); setParti(false); setOuvert(false); recharger(); }
   }
 
   async function annuler(id: string) {
@@ -126,9 +158,9 @@ export default function Cotiser() {
                   <div className="titulaire">Titulaire : {n.titulaire}</div>
                   <div className="actions-paiement">
                     {n.lien_paiement && (
-                      <a className="btn btn-or btn-petit" href={n.lien_paiement} target="_blank" rel="noopener noreferrer">
+                      <button className="btn btn-or btn-petit" onClick={() => ouvrir(n.operateur)}>
                         <Smartphone size={16} /> Payer avec {n.operateur}
-                      </a>
+                      </button>
                     )}
                     <button className="btn btn-verre btn-petit" onClick={() => copier(n.numero)}>
                       {copie === n.numero ? <><Check size={16} /> Copié</> : <><Copy size={16} /> Copier le numéro</>}
@@ -142,13 +174,22 @@ export default function Cotiser() {
             <section className="section carte">
               <h3 className="gras" style={{ marginBottom: 6 }}>Comment ça marche</h3>
               <ol className="etapes">
-                <li>Envoyez votre cotisation sur un des numéros officiels ci-dessus.</li>
-                <li>Appuyez sur « J'ai cotisé » et indiquez le montant et ce que vous payez.</li>
+                {donnees!.numeros.some((n) => n.lien_paiement) ? (
+                  <>
+                    <li>Appuyez sur « Payer avec {donnees!.numeros.find((n) => n.lien_paiement)!.operateur} », choisissez ce que vous payez : l'application de paiement s'ouvre avec le montant.</li>
+                    <li>Revenez ici et envoyez la déclaration (ou appuyez sur « J'ai cotisé » si vous avez payé autrement).</li>
+                  </>
+                ) : (
+                  <>
+                    <li>Envoyez votre cotisation sur un des numéros officiels ci-dessus.</li>
+                    <li>Appuyez sur « J'ai cotisé » et indiquez le montant et ce que vous payez.</li>
+                  </>
+                )}
                 <li>Le trésorier vérifie le relevé du compte et confirme.</li>
                 <li>Votre cotisation passe à « Confirmé » et votre situation est mise à jour.</li>
                 <li>Vous payez en espèces ? Remettez l'argent au trésorier : il l'enregistre pour vous.</li>
               </ol>
-              <button className="btn btn-or btn-bloc mt12" onClick={ouvrir}><HandCoins size={20} /> J'ai cotisé</button>
+              <button className="btn btn-or btn-bloc mt12" onClick={() => ouvrir()}><HandCoins size={20} /> J'ai cotisé</button>
             </section>
 
             <section className="section">
@@ -185,7 +226,7 @@ export default function Cotiser() {
           </>
         )}
 
-      <Feuille ouvert={ouvert} titre="J'ai cotisé" onFermer={() => setOuvert(false)}>
+      <Feuille ouvert={ouvert} titre={lienDuMoyen && !parti ? `Payer avec ${moyen}` : "J'ai cotisé"} onFermer={() => { setOuvert(false); oublierBrouillon(); }}>
         <form onSubmit={declarer}>
           <label className="champ">
             <span>Montant envoyé (FCFA)</span>
@@ -214,16 +255,28 @@ export default function Cotiser() {
               <option value="">Don / cotisation générale</option>
             </select>
           </label>
+          {lienDuMoyen && (
+            <div style={{ marginBottom: 14 }}>
+              <a className={`btn btn-bloc ${parti ? 'btn-clair' : 'btn-or'}`} href={lienAvecMontant(lienDuMoyen, montantNombre)} target="_blank" rel="noopener noreferrer" onClick={payer}>
+                <ExternalLink size={18} /> {parti ? `Rouvrir ${moyen}` : `Payer ${montantNombre > 0 ? fcfa(montantNombre) : ''} avec ${moyen}`}
+              </a>
+              <p className="tres-petit muted mt8">
+                {parti
+                  ? 'Paiement fait ? Ajoutez la référence reçue par SMS (ou une capture), puis envoyez la déclaration : le trésorier la confirmera.'
+                  : `L'application ${moyen} s'ouvre : vérifiez le montant, payez, puis revenez ici pour envoyer la déclaration.`}
+              </p>
+            </div>
+          )}
           <label className="champ">
             <span>Référence de la transaction (facultatif)</span>
-            <input className="input" placeholder="Ex. : identifiant du SMS de confirmation" value={reference} onChange={(e) => setReference(e.target.value)} />
+            <input ref={champReference} className="input" placeholder="Ex. : identifiant du SMS de confirmation" value={reference} onChange={(e) => setReference(e.target.value)} />
           </label>
           <label className="fichier" style={{ marginBottom: 16 }}>
             <Paperclip size={18} />
             <span className="tronque">{fichier ? fichier.name : 'Ajouter une capture du reçu (facultatif)'}</span>
             <input type="file" accept="image/*,application/pdf" onChange={(e) => setFichier(e.target.files?.[0] ?? null)} />
           </label>
-          <button className="btn btn-or btn-bloc" disabled={enCours}>{enCours ? 'Envoi…' : 'Envoyer ma déclaration'}</button>
+          <button className="btn btn-or btn-bloc" disabled={enCours}>{enCours ? 'Envoi…' : parti ? "J'ai payé : envoyer ma déclaration" : 'Envoyer ma déclaration'}</button>
         </form>
       </Feuille>
     </>

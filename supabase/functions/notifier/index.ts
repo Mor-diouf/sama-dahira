@@ -113,8 +113,9 @@ const dateHeure = (iso: string) => {
 };
 const urlAffiche = (chemin: string | null) => (chemin ? `${URL_SUPABASE}/storage/v1/object/public/affiches/${chemin}` : null);
 
-async function nomLieu(admin: SupabaseClient, e: { lieu: string | null; lieu_id: string | null }) {
+async function nomLieu(admin: SupabaseClient, e: { lieu: string | null; lieu_id: string | null; organisateur_nom?: string | null }) {
   if (e.lieu) return e.lieu;
+  if (e.organisateur_nom) return `chez ${e.organisateur_nom}`;
   if (!e.lieu_id) return null;
   const { data } = await admin.from('lieux').select('nom').eq('id', e.lieu_id).maybeSingle();
   return data?.nom ?? null;
@@ -130,7 +131,7 @@ async function composer(admin: SupabaseClient, n: Notif): Promise<Message | null
     }
     case 'evenement':
     case 'veille': {
-      const { data: e } = await admin.from('evenements').select('titre,debut,lieu,lieu_id,affiche').eq('id', n.ref).maybeSingle();
+      const { data: e } = await admin.from('evenements').select('titre,debut,lieu,lieu_id,affiche,organisateur_nom').eq('id', n.ref).maybeSingle();
       if (!e) return null;
       if (n.type === 'evenement' && new Date(e.debut).getTime() < Date.now()) return null;
       const lieu = await nomLieu(admin, e);
@@ -141,12 +142,41 @@ async function composer(admin: SupabaseClient, n: Notif): Promise<Message | null
       };
     }
     case 'hebdo': {
-      const { data: siege } = await admin.from('lieux').select('nom').eq('principal', true).maybeSingle();
-      const heure = typeof n.donnees?.heure === 'string' ? n.donnees.heure.replace(':', ' h ').replace(' h 00', ' h') : null;
+      // Le Dahira du jour se tient peut-être chez un membre : on prend l'événement du jour s'il existe
+      const aujourdhui = new Date().toLocaleDateString('sv-SE', { timeZone: FUSEAU });
+      const { data: evts } = await admin.from('evenements').select('debut,lieu,lieu_id,organisateur_nom')
+        .gte('debut', `${aujourdhui}T00:00:00Z`).lte('debut', `${aujourdhui}T23:59:59Z`).order('debut').limit(1);
+      const e = evts?.[0];
+      let ou = e ? await nomLieu(admin, e) : null;
+      if (!ou) {
+        const { data: siege } = await admin.from('lieux').select('nom').eq('principal', true).maybeSingle();
+        ou = siege?.nom ? `à ${siege.nom}` : null;
+      } else if (!ou.startsWith('chez ')) ou = `à ${ou}`;
+      const heureReglee = typeof n.donnees?.heure === 'string' ? n.donnees.heure : null;
+      const heure = e ? new Date(e.debut).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: FUSEAU }) : heureReglee;
       return {
         titre: 'Dahira aujourd\'hui',
-        texte: `Rendez-vous ${heure ? `à ${heure} ` : ''}${siege?.nom ? `à ${siege.nom}` : 'au Dahira'}. Soyez les bienvenus.`,
-        url: '/', tag: 'hebdo',
+        texte: `Rendez-vous ${heure ? `à ${heure.replace(':', ' h ').replace(' h 00', ' h')} ` : ''}${ou ?? 'au Dahira'}. Soyez les bienvenus.`,
+        url: e ? '/calendrier' : '/', tag: 'hebdo',
+      };
+    }
+    case 'organisateur': {
+      const { data: e } = await admin.from('evenements').select('titre,debut,latitude').eq('id', n.ref).maybeSingle();
+      if (!e || e.latitude != null || new Date(e.debut).getTime() < Date.now()) return null;
+      return {
+        titre: `Vous organisez : ${e.titre}`,
+        texte: `${dateHeure(e.debut)}. Touchez ici, puis « Je suis sur place » pour envoyer la position exacte aux membres.`,
+        url: '/', tag: `organisateur-${n.ref}`,
+      };
+    }
+    case 'position': {
+      const { data: e } = await admin.from('evenements').select('titre,debut,lieu,lieu_id,organisateur_nom').eq('id', n.ref).maybeSingle();
+      if (!e || new Date(e.debut).getTime() < Date.now()) return null;
+      const lieu = await nomLieu(admin, e);
+      return {
+        titre: `Lieu du ${e.titre}`,
+        texte: `${lieu ? `${lieu.charAt(0).toUpperCase()}${lieu.slice(1)} · ` : ''}${dateHeure(e.debut)}. Touchez ici pour l'itinéraire.`,
+        url: '/calendrier', tag: `evenement-${n.ref}`,
       };
     }
     case 'retard':

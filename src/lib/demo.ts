@@ -129,11 +129,11 @@ export const lieux: Lieu[] = [
 ];
 
 export const evenements: Omit<Evenement, 'nb_oui' | 'nb_non' | 'ma_reponse' | 'affiche_url'>[] = [
-  { id: 'e1', titre: 'Réunion du bureau', type: 'reunion', debut: dans(4, 20, 30), lieu: null, lieu_id: 'l1', description: 'Ordre du jour : préparatifs du Magal, bilan financier des deux derniers mois.', affiche: null },
-  { id: 'e2', titre: 'Kourel et récital de xassaïdes', type: 'religieux', debut: dans(2, 21), lieu: null, lieu_id: 'l1', description: 'Récital de xassaïdes par le kourel du Dahira, suivi d\'une causerie.', affiche: null },
-  { id: 'e3', titre: 'Journée de collecte', type: 'collecte', debut: dans(14, 9), lieu: 'Guédiawaye', lieu_id: null, description: 'Collecte pour le projet Grand Magal.', affiche: null },
-  { id: 'e4', titre: 'Ziar à Touba', type: 'sortie', debut: dans(23, 6), lieu: 'Départ : Keur Serigne Bi', lieu_id: 'l1', description: 'Visite pieuse à Touba. Merci de confirmer votre présence.', affiche: null },
-  { id: 'e6', titre: 'Set Setal de la mosquée', type: 'collecte', debut: dans(-8, 8), lieu: null, lieu_id: 'l2', description: 'Journée de nettoyage.', affiche: null },
+  { id: 'e1', titre: 'Réunion du bureau', type: 'reunion', debut: dans(4, 20, 30), lieu: null, lieu_id: 'l1', description: 'Ordre du jour : préparatifs du Magal, bilan financier des deux derniers mois.', affiche: null, organisateur_id: null, organisateur_nom: null, latitude: null, longitude: null, position_le: null },
+  { id: 'e2', titre: 'Kourel et récital de xassaïdes', type: 'religieux', debut: dans(2, 21), lieu: null, lieu_id: 'l1', description: 'Récital de xassaïdes par le kourel du Dahira, suivi d\'une causerie.', affiche: null, organisateur_id: null, organisateur_nom: null, latitude: null, longitude: null, position_le: null },
+  { id: 'e3', titre: 'Journée de collecte', type: 'collecte', debut: dans(14, 9), lieu: 'Guédiawaye', lieu_id: null, description: 'Collecte pour le projet Grand Magal.', affiche: null, organisateur_id: null, organisateur_nom: null, latitude: null, longitude: null, position_le: null },
+  { id: 'e4', titre: 'Ziar à Touba', type: 'sortie', debut: dans(23, 6), lieu: 'Départ : Keur Serigne Bi', lieu_id: 'l1', description: 'Visite pieuse à Touba. Merci de confirmer votre présence.', affiche: null, organisateur_id: null, organisateur_nom: null, latitude: null, longitude: null, position_le: null },
+  { id: 'e6', titre: 'Set Setal de la mosquée', type: 'collecte', debut: dans(-8, 8), lieu: null, lieu_id: 'l2', description: 'Journée de nettoyage.', affiche: null, organisateur_id: null, organisateur_nom: null, latitude: null, longitude: null, position_le: null },
 ];
 
 export const presences: { evenement_id: string; membre_id: string; reponse: boolean }[] = [];

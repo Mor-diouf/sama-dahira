@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import photoMosquee from '../assets/grande-mosquee.jpg';
 import { Logo } from '../components/Mosquee';
-import { Archive, CalendarX2, FileText, Map as IconeCarte, MapPin, Megaphone, Users, Wallet } from 'lucide-react';
+import { Archive, CalendarX2, FileText, Map as IconeCarte, MapPin, MapPinned, Megaphone, Users, Wallet } from 'lucide-react';
 import { api } from '../lib/api';
 import { useMoi } from '../lib/auth';
 import { useDonnees } from '../lib/hooks';
@@ -13,9 +13,11 @@ import { CarteAnnonce, CarteEvenement, CarteProjet } from '../components/cartes'
 import { Feuille, Squelettes, Vide } from '../components/ui';
 import { BoutonItineraire, FicheLieu } from '../components/Lieu';
 import { InvitationNotifications } from '../components/Notifications';
+import { FeuillePosition } from '../components/PartagePosition';
+import { dateLongue, heure } from '../lib/format';
 import { useReferentiel } from '../lib/referentiel';
 import { aUnePosition } from '../lib/carte';
-import type { Lieu } from '../lib/types';
+import type { Evenement, Lieu } from '../lib/types';
 
 function salutation() {
   const h = new Date().getHours();
@@ -27,11 +29,14 @@ function salutation() {
 export default function Accueil() {
   const moi = useMoi();
   const siege = useReferentiel().lieux.find((l) => l.principal);
-  const { donnees, chargement } = useDonnees(async () => {
+  const [aPositionner, setAPositionner] = useState<Evenement | null>(null);
+  const { donnees, chargement, recharger } = useDonnees(async () => {
     const [evenements, annonces, projets, bons] = await Promise.all([
       api.evenements(), api.annonces(2), api.projets(), api.decaissements(true).catch(() => []),
     ]);
     return {
+      // Dahira que j'organise, dont la position n'est pas encore partagée
+      jOrganise: evenements.filter((e) => e.organisateur_id === moi.id && e.latitude == null && new Date(e.debut).getTime() > Date.now()),
       aConfirmer: bons.filter((b) => statutBon(b) === 'a_confirmer'),
       prochains: evenements.filter((e) => new Date(e.debut).getTime() > Date.now() - 3 * 3600 * 1000).slice(0, 3),
       annonces,
@@ -62,6 +67,17 @@ export default function Accueil() {
       </nav>
 
       <InvitationNotifications />
+
+      {donnees?.jOrganise.map((e) => (
+        <button key={e.id} type="button" className="encadre" style={{ marginTop: 16, width: '100%', textAlign: 'left', border: 0 }} onClick={() => setAPositionner(e)}>
+          <MapPinned size={18} />
+          <span>
+            Vous organisez <b>« {e.titre} »</b> {dateLongue(e.debut)} à {heure(e.debut)}.
+            Touchez ici, puis « Je suis sur place », pour envoyer la position exacte aux membres.
+          </span>
+        </button>
+      ))}
+      <FeuillePosition evt={aPositionner} onFermer={() => setAPositionner(null)} onFait={() => { setAPositionner(null); recharger(); }} />
 
       {!!donnees?.aConfirmer.length && (
         <Link to="/bons" className="encadre" style={{ marginTop: 16, textDecoration: 'none', color: 'inherit' }}>

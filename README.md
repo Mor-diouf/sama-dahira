@@ -24,7 +24,8 @@ Sans accès Supabase, l'application démarre en **mode démonstration** avec des
    puis `supabase/migrations/006_affiches.sql` (affiches des événements),
    puis `supabase/migrations/007_affiches_projets.sql` (affiches des projets),
    puis `supabase/migrations/008_notifications.sql` (notifications ; voir la section « Notifications » plus bas),
-   puis `supabase/migrations/009_documents_fichiers.sql` (documents et archives lus dans l'application).
+   puis `supabase/migrations/009_documents_fichiers.sql` (documents et archives lus dans l'application),
+   puis `supabase/migrations/010_organisateur_position.sql` (Dahira chez un membre, qui partage sa position exacte).
 3. Facultatif : exécutez `supabase/seed.sql` après avoir remplacé les numéros par ceux des comptes officiels.
 4. Dans **Authentication > Sign In / Providers**, désactivez « Allow new users to sign up ». Seul le bureau crée les comptes.
 5. Copiez `.env.example` en `.env.local` et collez l'URL du projet, la clé `anon` et la clé `service_role` (Project Settings > API).
@@ -108,6 +109,8 @@ Mise en place, une seule fois :
 3. Dans **Edge Functions › Secrets**, ajoutez `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` (fichier local `cles-notifications.txt`,
    jamais publié) et, si vous voulez, `VAPID_SUBJECT` (adresse du site). La clé publique doit être la même que dans `src/config.ts`.
 4. Exécutez `supabase/cron_notifications.sql` après y avoir remplacé `VOTRE-PROJET`.
+
+Après une mise à jour de `supabase/functions/notifier/index.ts`, recollez son contenu dans la fonction **notifier** et redéployez-la.
 
 Les notifications ne fonctionnent pas avec `npm run dev` (pas de service worker) : testez sur le site en ligne.
 

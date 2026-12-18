@@ -77,3 +77,13 @@ export function lienCarteIntegree(p: Position, zoom: 'proche' | 'quartier' = 'pr
 
 export const aUnePosition = (l: { latitude: number | null; longitude: number | null } | null | undefined): l is Position =>
   !!l && l.latitude != null && l.longitude != null;
+
+/** Position d'un événement : la sienne (Dahira chez un membre), sinon celle du lieu enregistré */
+export function positionEvenement(
+  e: { latitude: number | null; longitude: number | null },
+  lieu: { latitude: number | null; longitude: number | null } | null | undefined,
+): Position | null {
+  if (aUnePosition(e)) return { latitude: e.latitude, longitude: e.longitude };
+  if (aUnePosition(lieu)) return { latitude: lieu.latitude, longitude: lieu.longitude };
+  return null;
+}

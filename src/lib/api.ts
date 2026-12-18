@@ -29,7 +29,10 @@ export interface PaiementRecu {
   reference: string | null;
   note: string | null;
 }
-export interface NouvelEvenement { titre: string; type: TypeEvenement; debut: string; lieu: string; lieu_id: string | null; description: string }
+export interface NouvelEvenement {
+  titre: string; type: TypeEvenement; debut: string; lieu: string; lieu_id: string | null; description: string;
+  organisateur_id: string | null; organisateur_nom: string | null; latitude: number | null; longitude: number | null;
+}
 export interface NouveauDocument { titre: string; type: TypeDocument; lien: string; date_doc: string }
 export interface NouvelleArchive { titre: string; annee: number; resume: string; lien_photos: string | null; lien_compte_rendu: string | null }
 export type SaisieLieu = Omit<Lieu, 'id'> & { id?: string };
@@ -227,7 +230,7 @@ const apiSupabase = {
   async evenements(): Promise<Evenement[]> {
     const depuis = new Date();
     depuis.setFullYear(depuis.getFullYear() - 1);
-    const lignes = ok(await sb().from('evenements').select('id,titre,type,debut,lieu,lieu_id,description,affiche').gte('debut', depuis.toISOString()).order('debut')) as Omit<Evenement, 'nb_oui' | 'nb_non' | 'ma_reponse' | 'affiche_url'>[];
+    const lignes = ok(await sb().from('evenements').select('id,titre,type,debut,lieu,lieu_id,description,affiche,organisateur_id,organisateur_nom,latitude,longitude,position_le').gte('debut', depuis.toISOString()).order('debut')) as Omit<Evenement, 'nb_oui' | 'nb_non' | 'ma_reponse' | 'affiche_url'>[];
     const evts = lignes.map((e) => ({ ...e, affiche_url: urlAffiche(e.affiche) }));
     const ids = evts.filter((e) => AVEC_REPONSE.includes(e.type)).map((e) => e.id);
     if (!ids.length) return evts.map((e) => ({ ...e, nb_oui: 0, nb_non: 0, ma_reponse: null }));
@@ -313,7 +316,7 @@ const apiSupabase = {
   async supprimerAnnonce(id: string) { await supprimerLigne('annonces', id); },
   async creerEvenement(e: NouvelEvenement, affiche: File | null = null) {
     const chemin = affiche ? await deposerAffiche(affiche) : null;
-    const r = await sb().from('evenements').insert({ ...e, lieu: ouNull(e.lieu), affiche: chemin });
+    const r = await sb().from('evenements').insert({ ...e, lieu: ouNull(e.lieu), affiche: chemin, position_le: e.latitude != null ? new Date().toISOString() : null });
     if (r.error) await retirerAffiche(chemin);
     ok(r);
   },
@@ -323,6 +326,10 @@ const apiSupabase = {
     const r = await sb().from('evenements').update({ affiche: chemin }).eq('id', e.id);
     if (r.error) { await retirerAffiche(chemin); ok(r); }
     await retirerAffiche(e.affiche);
+  },
+  /** Position exacte d'un événement, envoyée par l'organisateur sur place (ou par le bureau) */
+  async partagerPositionEvenement(id: string, p: { latitude: number; longitude: number }) {
+    ok(await sb().rpc('partager_position_evenement', { p_id: id, p_latitude: p.latitude, p_longitude: p.longitude }));
   },
   async supprimerEvenement(e: Pick<Evenement, 'id' | 'affiche'>) {
     await supprimerLigne('evenements', e.id);
@@ -744,11 +751,18 @@ const apiDemo: typeof apiSupabase = {
   async creerEvenement(e, affiche = null) {
     await pause();
     const chemin = affiche ? URL.createObjectURL(await compresserImage(affiche, QUALITE_AFFICHE)) : null;
-    demo.evenements.push({ ...e, lieu: e.lieu.trim() || null, affiche: chemin, id: nouvelId() });
+    demo.evenements.push({ ...e, lieu: e.lieu.trim() || null, affiche: chemin, position_le: e.latitude != null ? new Date().toISOString() : null, id: nouvelId() });
   },
   async changerAfficheEvenement(e, affiche) {
     await pause();
     demo.evenements.find((x) => x.id === e.id)!.affiche = affiche ? URL.createObjectURL(await compresserImage(affiche, QUALITE_AFFICHE)) : null;
+  },
+  async partagerPositionEvenement(id, p) {
+    await pause();
+    const e = demo.evenements.find((x) => x.id === id);
+    if (!e) throw new Error('Événement introuvable.');
+    if (e.organisateur_id !== membreCourant().id && !droitsDemo(membreCourant()).publication) throw new Error("Seul l'organisateur ou le bureau peut indiquer la position.");
+    Object.assign(e, p, { position_le: new Date().toISOString() });
   },
   async supprimerEvenement(e) { await pause(); demo.evenements.splice(demo.evenements.findIndex((x) => x.id === e.id), 1); },
   async enregistrerProjet(p, affiche) {

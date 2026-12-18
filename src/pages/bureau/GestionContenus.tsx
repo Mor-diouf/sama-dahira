@@ -171,7 +171,8 @@ export function NumerosOfficiels({ numeros, onChange }: { numeros: InfoCotisatio
             <input className="input" type="url" inputMode="url" pattern="https://.+" title="Le lien doit commencer par https://" value={l.lien_paiement} onChange={(e) => changer(i, { lien_paiement: e.target.value })} placeholder="https://pay.wave.com/m/…" />
           </label>
           <p className="tres-petit muted" style={{ marginBottom: 10 }}>
-            Si le compte est un compte marchand (Wave Business, par exemple), collez son lien de paiement : le membre aura un bouton « Payer avec {l.operateur.trim() || 'Wave'} » qui ouvre directement l'application. Sans lien, il copie le numéro.
+            Si le compte est un compte marchand (Wave Business, par exemple), collez son lien de paiement : le membre aura un bouton « Payer avec {l.operateur.trim() || 'Wave'} » qui ouvre directement l'application avec le montant déjà rempli. Sans lien, il copie le numéro.
+            Pour un autre opérateur que Wave, écrivez {'{montant}'} dans le lien à l'endroit du montant.
           </p>
           <button type="button" className="btn btn-clair btn-petit" disabled={enCours} onClick={() => retirer(i)}><Trash2 size={15} /> Retirer ce numéro</button>
         </fieldset>

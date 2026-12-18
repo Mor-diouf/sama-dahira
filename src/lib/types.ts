@@ -153,6 +153,13 @@ export interface Evenement {
   /** Chemin de l'affiche dans le stockage, et son adresse pour l'afficher */
   affiche: string | null;
   affiche_url: string | null;
+  /** Membre qui reçoit le Dahira (il partage la position exacte) */
+  organisateur_id: string | null;
+  organisateur_nom: string | null;
+  /** Position exacte propre à l'événement (sinon celle du lieu enregistré) */
+  latitude: number | null;
+  longitude: number | null;
+  position_le: string | null;
   nb_oui: number;
   nb_non: number;
   ma_reponse: boolean | null;
