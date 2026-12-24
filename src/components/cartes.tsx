@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Check, Clock, MapPin, MapPinned, Star, User, X } from 'lucide-react';
 import type { Evenement, Projet } from '../lib/types';
 import { LIBELLE_STATUT_PROJET, LIBELLE_TYPE_EVT } from '../lib/types';
@@ -7,7 +6,7 @@ import { dateLongue, fcfa, heure, pourcentage, relatif } from '../lib/format';
 import { Barre, DatePastille } from './ui';
 import { Mosquee } from './Mosquee';
 import { BoutonItineraire } from './Lieu';
-import { VisionneuseAffiche } from './Affiche';
+import { BandeauAffiche } from './Affiche';
 import { useReferentiel } from '../lib/referentiel';
 import { positionEvenement } from '../lib/carte';
 import { useMoi } from '../lib/auth';
@@ -28,17 +27,9 @@ export function CarteEvenement({ e, onRepondre, detail, onPartagerPosition }: {
   const jeLOrganise = !!e.organisateur_id && e.organisateur_id === moi.id;
   // Le bureau peut indiquer ou corriger une position propre à l'événement (pas celle d'un lieu enregistré)
   const peutPartager = !!onPartagerPosition && (jeLOrganise || (moi.droits.publication && (!position || e.latitude != null)));
-  const [afficheOuverte, setAfficheOuverte] = useState(false);
   return (
     <article className="carte">
-      {e.affiche_url && (detail ? (
-        <>
-          <button type="button" className="affiche-carte" onClick={() => setAfficheOuverte(true)} aria-label={`Voir l'affiche : ${e.titre}`}>
-            <img src={e.affiche_url} alt="" loading="lazy" />
-          </button>
-          <VisionneuseAffiche url={e.affiche_url} titre={e.titre} ouvert={afficheOuverte} onFermer={() => setAfficheOuverte(false)} />
-        </>
-      ) : <img className="affiche-bandeau" src={e.affiche_url} alt="" loading="lazy" />)}
+      {e.affiche_url && <BandeauAffiche url={e.affiche_url} titre={e.titre} simple={!detail} />}
       <div className="ligne ligne-haut">
         <DatePastille iso={e.debut} passee={passe} />
         <div className="flex1">
@@ -92,18 +83,10 @@ export function CarteEvenement({ e, onRepondre, detail, onPartagerPosition }: {
 export function CarteProjet({ p, une }: { p: Projet; une?: boolean }) {
   const reste = p.montant_collecte - p.montant_depense;
   const classeStatut = p.statut === 'en_cours' ? 'badge-vert' : p.statut === 'termine' ? 'badge-bleu' : 'badge-or';
-  const [afficheOuverte, setAfficheOuverte] = useState(false);
   return (
     <article className={`carte projet${une ? ' projet-une' : ''}`}>
       {une && <Mosquee className="projet-une-deco" />}
-      {p.affiche_url && (une ? <img className="affiche-bandeau" src={p.affiche_url} alt="" loading="lazy" /> : (
-        <>
-          <button type="button" className="affiche-carte" onClick={() => setAfficheOuverte(true)} aria-label={`Voir l'affiche : ${p.nom}`}>
-            <img src={p.affiche_url} alt="" loading="lazy" />
-          </button>
-          <VisionneuseAffiche url={p.affiche_url} titre={p.nom} ouvert={afficheOuverte} onFermer={() => setAfficheOuverte(false)} />
-        </>
-      ))}
+      {p.affiche_url && <BandeauAffiche url={p.affiche_url} titre={p.nom} simple={une} />}
       <div className="badges">
         {une ? <span className="badge"><Star size={12} /> Projet à la une</span> : <span className={`badge ${classeStatut}`}>{LIBELLE_STATUT_PROJET[p.statut]}</span>}
       </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Download, ImagePlus, Share2 } from 'lucide-react';
+import { Download, ImagePlus, Maximize2, Share2 } from 'lucide-react';
 import { useToast } from '../lib/hooks';
 import { Feuille } from './ui';
 
@@ -62,6 +62,25 @@ export function VisionneuseAffiche({ url, titre, ouvert, onFermer }: { url: stri
         <button type="button" className="btn btn-clair" onClick={sauver} disabled={enCours}><Download size={17} /> Enregistrer</button>
       </div>
     </Feuille>
+  );
+}
+
+/**
+ * Photo en bandeau : toute la largeur, petite hauteur. On la touche pour voir l'affiche entière.
+ * `simple` : image seule, quand la carte est déjà un lien.
+ */
+export function BandeauAffiche({ url, titre, simple, moyen }: { url: string; titre: string; simple?: boolean; moyen?: boolean }) {
+  const [ouvert, setOuvert] = useState(false);
+  const classe = `affiche-bandeau${moyen ? ' moyen' : ''}`;
+  if (simple) return <div className={classe}><img src={url} alt="" loading="lazy" /></div>;
+  return (
+    <>
+      <button type="button" className={classe} onClick={() => setOuvert(true)} aria-label={`Voir l'image entière : ${titre}`}>
+        <img src={url} alt="" loading="lazy" />
+        <span className="affiche-voir"><Maximize2 size={13} />{moyen && ' Voir en entier'}</span>
+      </button>
+      <VisionneuseAffiche url={url} titre={titre} ouvert={ouvert} onFermer={() => setOuvert(false)} />
+    </>
   );
 }
 

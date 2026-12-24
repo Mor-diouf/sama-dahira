@@ -100,15 +100,13 @@ export default function GestionEvenements() {
           <button type="button" className="btn btn-clair btn-petit" onClick={preparerDahira}><Sparkles size={15} /> Dahira de la semaine</button>
         </div>
         <label className="champ"><span>Titre</span><input className="input" value={titre} onChange={(e) => setTitre(e.target.value)} required /></label>
-        <div className="deux-colonnes">
-          <label className="champ">
-            <span>Type</span>
-            <select className="select" value={type} onChange={(e) => setType(e.target.value as TypeEvenement)}>
-              {(Object.keys(LIBELLE_TYPE_EVT) as TypeEvenement[]).map((t) => <option key={t} value={t}>{LIBELLE_TYPE_EVT[t]}</option>)}
-            </select>
-          </label>
-          <label className="champ"><span>Date et heure</span><input className="input" type="datetime-local" value={debut} onChange={(e) => setDebut(e.target.value)} required /></label>
-        </div>
+        <label className="champ">
+          <span>Type</span>
+          <select className="select" value={type} onChange={(e) => setType(e.target.value as TypeEvenement)}>
+            {(Object.keys(LIBELLE_TYPE_EVT) as TypeEvenement[]).map((t) => <option key={t} value={t}>{LIBELLE_TYPE_EVT[t]}</option>)}
+          </select>
+        </label>
+        <label className="champ"><span>Date et heure</span><input className="input" type="datetime-local" value={debut} onChange={(e) => setDebut(e.target.value)} required /></label>
         <label className="champ">
           <span>Lieu</span>
           <select className="select" value={lieuId} onChange={(e) => setLieuId(e.target.value)}>

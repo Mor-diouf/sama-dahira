@@ -4,9 +4,6 @@ import { ChevronRight, Megaphone, Star } from 'lucide-react';
 import { relatif } from '../lib/format';
 import type { Annonce } from '../lib/types';
 
-/** Auteur affiché en petit : « Aminata Sarr » */
-const Auteur = ({ nom }: { nom: string | null }) => (nom ? <span className="annonce-auteur">{nom}</span> : null);
-
 /** Visuel d'une annonce : son image, sinon un bandeau aux couleurs du Dahira */
 export function VisuelAnnonce({ a, classe = '' }: { a: Annonce; classe?: string }) {
   if (a.image_url) return <img className={`annonce-visuel ${classe}`} src={a.image_url} alt="" loading="lazy" />;
@@ -23,20 +20,25 @@ function Badge({ a }: { a: Annonce }) {
     : <span className="badge"><Megaphone size={12} /> Annonce</span>;
 }
 
-/** Grande carte : une annonce du carrousel, ou l'annonce à la une de la page Annonces */
+/**
+ * Carte compacte : une annonce du carrousel, ou l'annonce à la une de la page Annonces.
+ * Avec une image : la photo en bandeau et le titre. Sans image : le titre et le début du texte.
+ */
 export function CarteAnnonceVisuelle({ a, classe = '' }: { a: Annonce; classe?: string }) {
   return (
     <Link to={`/annonces/${a.id}`} className={`annonce-carte ${classe}`}>
-      <div className="annonce-carte-image">
-        <VisuelAnnonce a={a} />
-        <div className="annonce-carte-badge"><Badge a={a} /></div>
-      </div>
+      {a.image_url && (
+        <div className="annonce-carte-image">
+          <VisuelAnnonce a={a} />
+          <div className="annonce-carte-badge"><Badge a={a} /></div>
+        </div>
+      )}
       <div className="annonce-carte-corps">
-        <div className="tres-petit muted">{relatif(a.publie_le)}</div>
+        {!a.image_url && <div className="badges"><Badge a={a} /></div>}
         <h4>{a.titre}</h4>
-        <p>{a.texte}</p>
+        {!a.image_url && <p>{a.texte}</p>}
         <div className="annonce-carte-pied">
-          <Auteur nom={a.auteur_nom} />
+          <span className="annonce-auteur">{relatif(a.publie_le)}{a.auteur_nom ? ` · ${a.auteur_nom}` : ''}</span>
           <span className="annonce-lire">Lire <ChevronRight size={15} /></span>
         </div>
       </div>
@@ -77,8 +79,8 @@ export function CarrouselAnnonces({ annonces }: { annonces: Annonce[] }) {
   function aller(i: number) {
     const el = piste.current;
     const cible = el?.children[i] as HTMLElement | undefined;
-    // .carrousel est positionné : offsetLeft se mesure depuis son bord (marge intérieure de 16 px)
-    if (el && cible) el.scrollTo({ left: cible.offsetLeft - 16, behavior: 'smooth' });
+    // Position mesurée depuis la première carte : elle ne dépend pas de la marge de l'écran
+    if (el && cible) el.scrollTo({ left: cible.offsetLeft - (el.firstElementChild as HTMLElement).offsetLeft, behavior: 'smooth' });
   }
 
   return (

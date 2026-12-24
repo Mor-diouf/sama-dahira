@@ -7,7 +7,7 @@ import { useAction, useDonnees, useToast } from '../lib/hooks';
 import { dateLongue, heure, initiales } from '../lib/format';
 import { TexteAnnonce } from '../components/Annonces';
 import { FormulaireAnnonce } from '../components/FormulaireAnnonce';
-import { VisionneuseAffiche } from '../components/Affiche';
+import { BandeauAffiche } from '../components/Affiche';
 import { EnTete, Erreur, Feuille, Squelettes, Vide } from '../components/ui';
 
 /** Lecture d'une annonce : image, texte complet, partage */
@@ -18,7 +18,6 @@ export default function LireAnnonce() {
   const naviguer = useNavigate();
   const { executer, enCours } = useAction();
   const { donnees: a, chargement, erreur, recharger } = useDonnees(() => api.annonce(id!), [id]);
-  const [imageOuverte, setImageOuverte] = useState(false);
   const [edition, setEdition] = useState(false);
 
   async function partager() {
@@ -42,19 +41,12 @@ export default function LireAnnonce() {
   return (
     <>
       <EnTete titre="Annonce" retour />
-      {chargement ? <Squelettes n={1} hauteur={360} />
+      {chargement ? <Squelettes n={1} hauteur={260} />
         : erreur ? <Erreur message={erreur} onReessayer={recharger} />
         : !a ? <Vide icone={Megaphone} titre="Annonce introuvable" texte="Elle a peut-être été supprimée." />
         : (
           <article>
-            {a.image_url && (
-              <>
-                <button type="button" className="annonce-image" onClick={() => setImageOuverte(true)} aria-label="Agrandir l'image">
-                  <img src={a.image_url} alt="" />
-                </button>
-                <VisionneuseAffiche url={a.image_url} titre={a.titre} ouvert={imageOuverte} onFermer={() => setImageOuverte(false)} />
-              </>
-            )}
+            {a.image_url && <BandeauAffiche url={a.image_url} titre={a.titre} moyen />}
             <div className="badges" style={{ marginTop: a.image_url ? 16 : 4 }}>
               {a.important ? <span className="badge badge-or"><Star size={12} /> Important</span> : <span className="badge"><Megaphone size={12} /> Annonce</span>}
             </div>

@@ -93,7 +93,7 @@ export default function Accueil() {
 
       <section className="section">
         <div className="section-titre"><h3>Annonces</h3><Link to="/annonces">Tout voir</Link></div>
-        {chargement ? <Squelettes n={1} hauteur={300} /> : donnees?.annonces.length ? (
+        {chargement ? <Squelettes n={1} hauteur={170} /> : donnees?.annonces.length ? (
           <CarrouselAnnonces annonces={donnees.annonces} />
         ) : <div className="carte"><Vide icone={Megaphone} titre="Aucune annonce" /></div>}
       </section>
