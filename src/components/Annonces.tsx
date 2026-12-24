@@ -1,8 +1,10 @@
-import { Fragment, useRef, useState, type UIEvent } from 'react';
+import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Megaphone, Star } from 'lucide-react';
 import { relatif } from '../lib/format';
 import type { Annonce } from '../lib/types';
+import { Carrousel } from './Carrousel';
+import { CarteToutVoir } from './cartes';
 
 /** Visuel d'une annonce : son image, sinon un bandeau aux couleurs du Dahira */
 export function VisuelAnnonce({ a, classe = '' }: { a: Annonce; classe?: string }) {
@@ -24,9 +26,9 @@ function Badge({ a }: { a: Annonce }) {
  * Carte compacte : une annonce du carrousel, ou l'annonce à la une de la page Annonces.
  * Avec une image : la photo en bandeau et le titre. Sans image : le titre et le début du texte.
  */
-export function CarteAnnonceVisuelle({ a, classe = '' }: { a: Annonce; classe?: string }) {
+export function CarteAnnonceVisuelle({ a }: { a: Annonce }) {
   return (
-    <Link to={`/annonces/${a.id}`} className={`annonce-carte ${classe}`}>
+    <Link to={`/annonces/${a.id}`} className="annonce-carte">
       {a.image_url && (
         <div className="annonce-carte-image">
           <VisuelAnnonce a={a} />
@@ -64,44 +66,13 @@ export function LigneAnnonce({ a }: { a: Annonce }) {
   );
 }
 
-/** Dernières annonces côte à côte : on fait défiler du doigt, les points montrent où l'on est */
+/** Dernières annonces : une par écran */
 export function CarrouselAnnonces({ annonces }: { annonces: Annonce[] }) {
-  const piste = useRef<HTMLDivElement>(null);
-  const [actuelle, setActuelle] = useState(0);
-  const nb = annonces.length + 1; // + la carte « Toutes les annonces »
-
-  function suivre(e: UIEvent<HTMLDivElement>) {
-    const el = e.currentTarget;
-    const largeur = (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? el.clientWidth;
-    setActuelle(Math.min(nb - 1, Math.round(el.scrollLeft / (largeur + 12))));
-  }
-
-  function aller(i: number) {
-    const el = piste.current;
-    const cible = el?.children[i] as HTMLElement | undefined;
-    // Position mesurée depuis la première carte : elle ne dépend pas de la marge de l'écran
-    if (el && cible) el.scrollTo({ left: cible.offsetLeft - (el.firstElementChild as HTMLElement).offsetLeft, behavior: 'smooth' });
-  }
-
   return (
-    <>
-      <div className="carrousel" ref={piste} onScroll={suivre}>
-        {annonces.map((a) => <CarteAnnonceVisuelle key={a.id} a={a} classe="carrousel-element" />)}
-        <Link to="/annonces" className="carrousel-element carrousel-fin">
-          <span className="raccourci-icone"><Megaphone size={22} /></span>
-          <b>Toutes les annonces</b>
-          <span className="tres-petit muted">Les plus anciennes et les importantes</span>
-        </Link>
-      </div>
-      {nb > 1 && (
-        <div className="carrousel-points" role="tablist" aria-label="Annonces">
-          {Array.from({ length: nb }, (_, i) => (
-            <button key={i} type="button" role="tab" aria-selected={i === actuelle} aria-label={i < annonces.length ? annonces[i].titre : 'Toutes les annonces'}
-              className={i === actuelle ? 'actif' : ''} onClick={() => aller(i)} />
-          ))}
-        </div>
-      )}
-    </>
+    <Carrousel nom="Annonces" libelles={annonces.map((a) => a.titre)}
+      fin={<CarteToutVoir vers="/annonces" icone={Megaphone} titre="Toutes les annonces" texte="Les plus anciennes et les importantes" />}>
+      {annonces.map((a) => <CarteAnnonceVisuelle key={a.id} a={a} />)}
+    </Carrousel>
   );
 }
 

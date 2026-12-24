@@ -1,8 +1,8 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { apercuGoogle } from '../lib/drive';
 import { estImage, estPdf } from '../lib/types';
-import { Feuille } from './ui';
+import { PleinEcran } from './PleinEcran';
 
 // Le lecteur PDF (PDF.js, environ 1 Mo) n'est chargé que lorsqu'on ouvre un PDF
 const LecteurPdf = lazy(() => import('./LecteurPdf'));
@@ -39,33 +39,23 @@ export function ContenuLien({ lien, titre }: { lien: string; titre: string }) {
   );
 }
 
-/** Photos en grand, avec photo précédente et suivante */
+/** Photos en plein écran : on glisse le doigt pour passer à la suivante */
 export function VisionneusePhotos({ photos, index, onIndex, onFermer, titre }: {
   photos: { url: string; nom?: string | null }[]; index: number | null; onIndex: (i: number) => void; onFermer: () => void; titre: string;
 }) {
-  const [depart, setDepart] = useState<number | null>(null);
   const p = index != null ? photos[index] : null;
+  if (!p) return null;
+  const changer = (sens: 1 | -1) => onIndex((index! + sens + photos.length) % photos.length);
+  const plusieurs = photos.length > 1;
   return (
-    <Feuille ouvert={!!p} titre={p ? `${titre} · ${index! + 1} / ${photos.length}` : titre} onFermer={onFermer}>
-      {p && (
+    <PleinEcran url={p.url} titre={plusieurs ? `${index! + 1} / ${photos.length} · ${titre}` : titre} alt={p.nom ?? `Photo ${index! + 1}`}
+      onFermer={onFermer} onChanger={plusieurs ? changer : undefined}>
+      {plusieurs && (
         <>
-          <img className="visionneuse-photo" src={p.url} alt={p.nom ?? `Photo ${index! + 1}`}
-            onTouchStart={(e) => setDepart(e.touches[0].clientX)}
-            onTouchEnd={(e) => {
-              if (depart == null) return;
-              const d = e.changedTouches[0].clientX - depart;
-              if (Math.abs(d) > 50) onIndex((index! + (d < 0 ? 1 : -1) + photos.length) % photos.length);
-              setDepart(null);
-            }} />
-          {photos.length > 1 && (
-            <div className="deux-colonnes mt12">
-              <button type="button" className="btn btn-clair" onClick={() => onIndex((index! - 1 + photos.length) % photos.length)}><ChevronLeft size={17} /> Précédente</button>
-              <button type="button" className="btn btn-clair" onClick={() => onIndex((index! + 1) % photos.length)}>Suivante <ChevronRight size={17} /></button>
-            </div>
-          )}
-          <div className="mt8"><BoutonOuvrir url={p.url} libelle="Ouvrir en plein écran" /></div>
+          <button type="button" className="btn btn-verre" onClick={() => changer(-1)}><ChevronLeft size={17} /> Précédente</button>
+          <button type="button" className="btn btn-verre" onClick={() => changer(1)}>Suivante <ChevronRight size={17} /></button>
         </>
       )}
-    </Feuille>
+    </PleinEcran>
   );
 }

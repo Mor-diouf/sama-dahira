@@ -7,7 +7,7 @@ import { useAction, useDonnees, useToast } from '../lib/hooks';
 import { dateLongue, heure, initiales } from '../lib/format';
 import { TexteAnnonce } from '../components/Annonces';
 import { FormulaireAnnonce } from '../components/FormulaireAnnonce';
-import { BandeauAffiche } from '../components/Affiche';
+import { AfficheOuvrable } from '../components/Affiche';
 import { EnTete, Erreur, Feuille, Squelettes, Vide } from '../components/ui';
 
 /** Lecture d'une annonce : image, texte complet, partage */
@@ -46,7 +46,7 @@ export default function LireAnnonce() {
         : !a ? <Vide icone={Megaphone} titre="Annonce introuvable" texte="Elle a peut-être été supprimée." />
         : (
           <article>
-            {a.image_url && <BandeauAffiche url={a.image_url} titre={a.titre} moyen />}
+            {a.image_url && <AfficheOuvrable url={a.image_url} titre={a.titre} entiere />}
             <div className="badges" style={{ marginTop: a.image_url ? 16 : 4 }}>
               {a.important ? <span className="badge badge-or"><Star size={12} /> Important</span> : <span className="badge"><Megaphone size={12} /> Annonce</span>}
             </div>

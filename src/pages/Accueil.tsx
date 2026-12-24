@@ -9,7 +9,7 @@ import { useDonnees } from '../lib/hooks';
 import { fcfa } from '../lib/format';
 import { statutBon } from '../lib/types';
 import { DAHIRA } from '../config';
-import { CarteEvenement, CarteProjet } from '../components/cartes';
+import { CarrouselEvenements, CarrouselProjets } from '../components/cartes';
 import { CarrouselAnnonces } from '../components/Annonces';
 import { Feuille, Squelettes, Vide } from '../components/ui';
 import { BoutonItineraire, FicheLieu } from '../components/Lieu';
@@ -39,9 +39,11 @@ export default function Accueil() {
       // Dahira que j'organise, dont la position n'est pas encore partagée
       jOrganise: evenements.filter((e) => e.organisateur_id === moi.id && e.latitude == null && new Date(e.debut).getTime() > Date.now()),
       aConfirmer: bons.filter((b) => statutBon(b) === 'a_confirmer'),
-      prochains: evenements.filter((e) => new Date(e.debut).getTime() > Date.now() - 3 * 3600 * 1000).slice(0, 3),
+      prochains: evenements.filter((e) => new Date(e.debut).getTime() > Date.now() - 3 * 3600 * 1000).slice(0, 6),
       annonces,
-      une: projets.find((p) => p.a_la_une) ?? projets.find((p) => p.statut === 'en_cours'),
+      // À la une d'abord, puis les projets en cours, puis les idées
+      projets: projets.filter((p) => p.a_la_une || p.statut !== 'termine')
+        .sort((a, b) => Number(b.a_la_une) - Number(a.a_la_une) || Number(b.statut === 'en_cours') - Number(a.statut === 'en_cours')).slice(0, 6),
     };
   });
 
@@ -100,19 +102,19 @@ export default function Accueil() {
 
       <section className="section">
         <div className="section-titre"><h3>Prochaines dates</h3><Link to="/calendrier">Calendrier</Link></div>
-        {chargement ? <Squelettes n={2} /> : donnees?.prochains.length ? (
-          <div className="pile">{donnees.prochains.map((e) => <Link key={e.id} to="/calendrier" className="carte-cliquable"><CarteEvenement e={e} /></Link>)}</div>
+        {chargement ? <Squelettes n={1} hauteur={200} /> : donnees?.prochains.length ? (
+          <CarrouselEvenements evenements={donnees.prochains} />
         ) : <div className="carte"><Vide icone={CalendarX2} titre="Aucun événement prévu" /></div>}
       </section>
 
       {siege && <CarteSiege lieu={siege} />}
 
-      {donnees?.une && (
+      {!!donnees?.projets.length && (
         <section className="section">
-          <Link to="/projets" className="carte-cliquable"><CarteProjet p={donnees.une} une /></Link>
+          <div className="section-titre"><h3>Projets</h3><Link to="/projets">Tout voir</Link></div>
+          <CarrouselProjets projets={donnees.projets} />
         </section>
       )}
-
 
       <div className="ornement" aria-hidden="true">✦</div>
       <p className="pied">Que la paix soit sur le Dahira</p>

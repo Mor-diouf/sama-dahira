@@ -22,7 +22,8 @@ export function EnTete({ titre, sousTitre, retour, droite }: { titre: string; so
   );
 }
 
-export function Feuille({ ouvert, titre, onFermer, children }: { ouvert: boolean; titre: string; onFermer: () => void; children: ReactNode }) {
+/** Fenêtre ouverte : la page derrière ne défile plus, et la touche Échap la ferme */
+export function useModale(ouvert: boolean, onFermer: () => void) {
   useEffect(() => {
     if (!ouvert) return;
     const echap = (e: KeyboardEvent) => e.key === 'Escape' && onFermer();
@@ -33,6 +34,10 @@ export function Feuille({ ouvert, titre, onFermer, children }: { ouvert: boolean
       document.body.style.overflow = '';
     };
   }, [ouvert, onFermer]);
+}
+
+export function Feuille({ ouvert, titre, onFermer, children }: { ouvert: boolean; titre: string; onFermer: () => void; children: ReactNode }) {
+  useModale(ouvert, onFermer);
   if (!ouvert) return null;
   return (
     <div className="voile" onClick={onFermer}>

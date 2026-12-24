@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download, ImagePlus, Maximize2, Share2 } from 'lucide-react';
 import { useToast } from '../lib/hooks';
-import { Feuille } from './ui';
+import { PleinEcran } from './PleinEcran';
 
 /** Nom de fichier lisible à partir du titre : « affiche-grand-magal.jpg » */
 function nomFichier(titre: string, type: string) {
@@ -28,7 +28,7 @@ function enregistrer(f: File) {
   setTimeout(() => URL.revokeObjectURL(lien), 10000);
 }
 
-/** Affiche en grand, avec partage (WhatsApp…) et enregistrement dans le téléphone */
+/** Affiche en plein écran, avec partage (WhatsApp…) et enregistrement dans le téléphone */
 export function VisionneuseAffiche({ url, titre, ouvert, onFermer }: { url: string; titre: string; ouvert: boolean; onFermer: () => void }) {
   const toast = useToast();
   const [enCours, setEnCours] = useState(false);
@@ -54,30 +54,26 @@ export function VisionneuseAffiche({ url, titre, ouvert, onFermer }: { url: stri
     finally { setEnCours(false); }
   }
 
+  if (!ouvert) return null;
   return (
-    <Feuille ouvert={ouvert} titre={titre} onFermer={onFermer}>
-      <img className="affiche-entiere" src={url} alt={`Affiche : ${titre}`} />
-      <div className="deux-colonnes mt12">
-        <button type="button" className="btn" onClick={partager} disabled={enCours}><Share2 size={17} /> Partager</button>
-        <button type="button" className="btn btn-clair" onClick={sauver} disabled={enCours}><Download size={17} /> Enregistrer</button>
-      </div>
-    </Feuille>
+    <PleinEcran url={url} titre={titre} alt={`Affiche : ${titre}`} onFermer={onFermer}>
+      <button type="button" className="btn btn-or" onClick={partager} disabled={enCours}><Share2 size={17} /> Partager</button>
+      <button type="button" className="btn btn-verre" onClick={sauver} disabled={enCours}><Download size={17} /> Enregistrer</button>
+    </PleinEcran>
   );
 }
 
 /**
- * Photo en bandeau : toute la largeur, petite hauteur. On la touche pour voir l'affiche entière.
- * `simple` : image seule, quand la carte est déjà un lien.
+ * Affiche que l'on touche pour l'ouvrir en plein écran.
+ * Par défaut un bandeau (toute la largeur, petite hauteur) ; `entiere` la montre sans la couper.
  */
-export function BandeauAffiche({ url, titre, simple, moyen }: { url: string; titre: string; simple?: boolean; moyen?: boolean }) {
+export function AfficheOuvrable({ url, titre, entiere }: { url: string; titre: string; entiere?: boolean }) {
   const [ouvert, setOuvert] = useState(false);
-  const classe = `affiche-bandeau${moyen ? ' moyen' : ''}`;
-  if (simple) return <div className={classe}><img src={url} alt="" loading="lazy" /></div>;
   return (
     <>
-      <button type="button" className={classe} onClick={() => setOuvert(true)} aria-label={`Voir l'image entière : ${titre}`}>
-        <img src={url} alt="" loading="lazy" />
-        <span className="affiche-voir"><Maximize2 size={13} />{moyen && ' Voir en entier'}</span>
+      <button type="button" className={`affiche-bandeau${entiere ? ' entiere' : ''}`} onClick={() => setOuvert(true)} aria-label={`Voir l'image en plein écran : ${titre}`}>
+        <img src={url} alt="" loading={entiere ? 'eager' : 'lazy'} />
+        <span className="affiche-voir"><Maximize2 size={13} /></span>
       </button>
       <VisionneuseAffiche url={url} titre={titre} ouvert={ouvert} onFermer={() => setOuvert(false)} />
     </>
